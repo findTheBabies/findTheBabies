@@ -1,0 +1,60 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { test } from 'node:test';
+import { brands } from '../src/brands.js';
+
+const brand = brands.findthebabies;
+const hub = process.env.FIREBASE_EMULATOR_HUB;
+assert.ok(hub, 'Run through npm run test:hosting');
+const emulators = await fetch(`http://${hub}/emulators`).then(response => response.json());
+const origin = `http://127.0.0.1:${emulators.hosting.port}`;
+const request = (path, options) => fetch(origin + path, options);
+
+test('homepage exposes public content without JavaScript and links its Markdown alternate', async () => {
+  const response = await request('/');
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get('content-type'), /^text\/html/i);
+  assert.equal(response.headers.get('link'), '</home.md>; rel="alternate"; type="text/markdown"');
+  const html = await response.text();
+  assert.ok(html.includes(`<h1>${brand.title.join(' ')}</h1>`));
+  assert.ok(html.includes(brand.description));
+  assert.ok(html.includes('<link rel="alternate" type="text/markdown" href="/home.md">'));
+
+  const alternate = await request('/home.md');
+  assert.equal(alternate.status, 200);
+  assert.match(alternate.headers.get('content-type'), /^text\/markdown(?:;|$)/i);
+  const md = await alternate.text();
+  assert.ok(md.startsWith(`# ${brand.name}\n`));
+  assert.ok(md.includes(brand.description));
+
+  const htmlAgain = await request('/', { headers: { Accept: 'text/markdown' } });
+  assert.match(htmlAgain.headers.get('content-type'), /^text\/html/i);
+});
+
+test('unknown discovery and asset URLs return 404 while app deep links load', async () => {
+  for (const path of ['/.well-known/api-catalog', '/.well-known/unimplemented.json', '/assets/missing.js', '/unknown-page']) {
+    const response = await request(path);
+    assert.equal(response.status, 404, path);
+    assert.doesNotMatch(await response.text(), /id="root"/, path);
+  }
+  const app = await readFile('dist/app-shell.html', 'utf8');
+  for (const path of ['/alerts', '/alerts/readiness-fixture', '/privacy', '/dashboard', '/newsletter']) {
+    const response = await request(path);
+    assert.equal(response.status, 200, path);
+    assert.equal(await response.text(), app, path);
+  }
+});
+
+test('robots exclusions and canonical sitemap still work', async () => {
+  const response = await request('/robots.txt');
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get('content-type'), /^text\/plain/i);
+  const robots = await response.text();
+  assert.match(robots, /^Disallow: \/dashboard$/m);
+  assert.ok(robots.includes(`Sitemap: https://${brand.domain}/sitemap.xml`));
+  const sitemap = await request('/sitemap.xml');
+  assert.equal(sitemap.status, 200);
+  const xml = await sitemap.text();
+  assert.ok(xml.includes(`<loc>https://${brand.domain}/</loc>`));
+  assert.doesNotMatch(xml, /\/dashboard/);
+});

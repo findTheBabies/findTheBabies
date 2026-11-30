@@ -9,7 +9,8 @@
     "test:rules": "node --test tests/rules.test.mjs",
     "test": "firebase emulators:exec --config firebase.emulator-test.json --only firestore,auth,functions --project demo-four-sites \"node --test --test-concurrency=1 tests/rules.test.mjs functions/test/notify.e2e.mjs\"",
     "emulators": "firebase emulators:start --config firebase.emulator-test.json --only firestore,auth,functions --project demo-four-sites",
-    "dev:test": "VITE_AUTH_PORT=9199 VITE_FIRESTORE_PORT=8181 vite --mode test --host 127.0.0.1 --port 4174"
+    "dev:test": "VITE_AUTH_PORT=9199 VITE_FIRESTORE_PORT=8181 vite --mode test --host 127.0.0.1 --port 4174",
+    "test:hosting": "npm run build && firebase emulators:exec --only hosting --project demo-readiness \"node --test tests/hosting.test.mjs\""
   },
   "dependencies": {
     "firebase": "^12.0.0",

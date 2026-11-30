@@ -38,3 +38,9 @@ Status (Nov 9, 2026): project on Blaze; `notifyAlertArea` live in us-west2 (same
 DNS is on Cloudflare; mail is Zoho. `scripts/connect-domains.mjs` only adds the Firebase records and refuses to run if mail records would change.
 
 Split out of the shared `communitySites` project on November 7, 2026.
+
+## Public Hosting checks
+
+Run `npm ci` and `npm run test:hosting` using Node.js 24 and Firebase CLI 15.34.2. The pull request workflow builds the site and verifies public routes, content types, crawler files and supported deep links using the local Hosting emulator and a demo project. Update the build's explicit Hosting routes when adding a client-side route. The Markdown alternate lives at `/home.md` and is advertised by the homepage; the static origin serves HTML at `/`.
+
+After a separately approved production release, verify the same public URLs, then ask a maintainer to dispatch the one-domain Cloudflare Agent Readiness preview and record the sanitized result in the tracking issue. Keep raw scan reports and IDs private.

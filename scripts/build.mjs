@@ -1,6 +1,7 @@
 import { build } from 'vite';
 import { readFile, writeFile } from 'node:fs/promises';
 import { brands } from '../src/brands.js';
+import { publicHeaders, writePublicContent } from './public-content.mjs';
 
 // Builds the FindTheBabies site into dist/ and writes firebase.json for it.
 const key = 'findthebabies';
@@ -14,7 +15,7 @@ let html = await readFile(htmlPath, 'utf8');
 html = html
   .replace('<title>A new beginning</title>', `<title>${brand.name} — ${brand.eyebrow.replaceAll('&', '&amp;')}</title>`)
   .replace('A new place for ideas, community, and meaningful action.', brand.description);
-await writeFile(htmlPath, html);
+await writePublicContent(html, brand);
 
 // Real robots.txt and sitemap (otherwise the SPA rewrite serves index.html for them).
 const site = `https://${brand.domain}`;
@@ -32,8 +33,12 @@ firebase.messaging();
 await writeFile('firebase.json', JSON.stringify({
   hosting: {
     site: brand.project, public: 'dist', ignore: ['**/.*'],
-    rewrites: [{ source: '**', destination: '/index.html' }],
+    rewrites: [
+      ...['/alerts', '/privacy', '/dashboard', '/newsletter'].map(path => ({ source: `${path}{,/}`, destination: '/app-shell.html' })),
+      { source: '/alerts/*', destination: '/app-shell.html' },
+    ],
     headers: [
+      ...publicHeaders,
       { source: '**', headers: [
         { key: 'X-Content-Type-Options', value: 'nosniff' },
         { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
