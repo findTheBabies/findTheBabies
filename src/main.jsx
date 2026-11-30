@@ -26,12 +26,14 @@ function AdminPanel(){
     <p className="hint">Only accounts with the admin flag can see this. Sign-in accounts themselves are managed in the Firebase console.</p>
   </section>;
 }
+const currentPath = () => location.pathname.replace(/\/+$/, '') || '/';
+
 function App(){
   const [user,setUser]=useState(null), [ready,setReady]=useState(false), [busy,setBusy]=useState(false), [error,setError]=useState(''), [menu,setMenu]=useState(false);
   const [isAdmin,setIsAdmin]=useState(false);
-  const [path,setPath]=useState(location.pathname), [profile,setProfile]=useState(null), [loaded,setLoaded]=useState(false), [saved,setSaved]=useState('');
+  const [path,setPath]=useState(currentPath), [profile,setProfile]=useState(null), [loaded,setLoaded]=useState(false), [saved,setSaved]=useState('');
   useEffect(()=>onAuthStateChanged(auth,u=>{setUser(u);setIsAdmin(false);if(u)u.getIdTokenResult(true).then(t=>setIsAdmin(t.claims.admin===true)).catch(()=>{});setReady(true);setProfile(null);setLoaded(false);setError('');setSaved('');}),[]);
-  useEffect(()=>{const pop=()=>setPath(location.pathname);window.addEventListener('popstate',pop);return()=>window.removeEventListener('popstate',pop)},[]);
+  useEffect(()=>{const pop=()=>setPath(currentPath());window.addEventListener('popstate',pop);return()=>window.removeEventListener('popstate',pop)},[]);
   useEffect(()=>{let current=true;if(user){getDoc(doc(db,'profiles',user.uid)).then(s=>{if(current){setProfile(s.exists()?s.data():{displayName:user.displayName||'',focus:'',bookmarks:[]});setLoaded(true)}}).catch(()=>{if(current)setError('Your profile could not load. Please refresh and try again.')})}return()=>{current=false}},[user]);
   function navigate(p){history.pushState({},'',p);setPath(p);setMenu(false);setError('');window.scrollTo(0,0);}
   async function login(next='/dashboard'){setError('');setBusy(true);try{await signInWithPopup(auth,provider);navigate(typeof next==='string'?next:'/dashboard')}catch(e){setError(e.code==='auth/popup-closed-by-user'?'Sign-in was closed. You can try again.':e.code==='auth/popup-blocked'?'Please allow the Google sign-in popup, then try again.':'Google sign-in could not finish. Please try again.')}finally{setBusy(false)}}

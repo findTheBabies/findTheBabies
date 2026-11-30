@@ -7,11 +7,45 @@
     ],
     "rewrites": [
       {
-        "source": "**",
-        "destination": "/index.html"
+        "source": "/alerts{,/}",
+        "destination": "/app-shell.html"
+      },
+      {
+        "source": "/privacy{,/}",
+        "destination": "/app-shell.html"
+      },
+      {
+        "source": "/dashboard{,/}",
+        "destination": "/app-shell.html"
+      },
+      {
+        "source": "/newsletter{,/}",
+        "destination": "/app-shell.html"
+      },
+      {
+        "source": "/alerts/*",
+        "destination": "/app-shell.html"
       }
     ],
     "headers": [
+      {
+        "source": "/",
+        "headers": [
+          {
+            "key": "Link",
+            "value": "</home.md>; rel=\"alternate\"; type=\"text/markdown\""
+          }
+        ]
+      },
+      {
+        "source": "/home.md",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "text/markdown; charset=utf-8"
+          }
+        ]
+      },
       {
         "source": "**",
         "headers": [
