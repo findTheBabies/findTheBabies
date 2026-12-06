@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useState, type ReactNode } from 'react';
+import React, { useCallback, useEffect, useId, useState, type ReactNode } from 'react';
 import { getApp } from 'firebase/app';
 import type { User } from 'firebase/auth';
 import { getFunctions, httpsCallable } from 'firebase/functions';
