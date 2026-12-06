@@ -19,7 +19,7 @@ await writePublicContent(html, brand);
 
 // Real robots.txt and sitemap (otherwise the SPA rewrite serves index.html for them).
 const site = `https://${brand.domain}`;
-await writeFile('dist/robots.txt', `User-agent: *\nAllow: /\nDisallow: /dashboard\n\nSitemap: ${site}/sitemap.xml\n`);
+await writeFile('dist/robots.txt', `User-agent: *\nAllow: /\nContent-Signal: search=yes, ai-input=no, ai-train=no\nDisallow: /dashboard\n\nSitemap: ${site}/sitemap.xml\n`);
 await writeFile('dist/sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>${site}/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>\n  <url><loc>${site}/alerts</loc><changefreq>hourly</changefreq><priority>0.9</priority></url>\n</urlset>\n`);
 
 // Service worker for device notifications. It must be served from the site root.
@@ -32,13 +32,16 @@ firebase.messaging();
 
 await writeFile('firebase.json', JSON.stringify({
   hosting: {
-    site: brand.project, public: 'dist', ignore: ['**/.*'],
+    site: brand.project, public: 'dist', ignore: ['**/.!(well-known)', '**/.!(well-known)/**', '.well-known/!(security.txt)', '.well-known/!(security.txt)/**'],
     rewrites: [
       ...['/alerts', '/privacy', '/dashboard', '/newsletter'].map(path => ({ source: `${path}{,/}`, destination: '/app-shell.html' })),
       { source: '/alerts/*', destination: '/app-shell.html' },
     ],
     headers: [
       ...publicHeaders,
+      { source: '/.well-known/security.txt', headers: [
+        { key: 'Content-Type', value: 'text/plain; charset=utf-8' },
+      ] },
       { source: '**', headers: [
         { key: 'X-Content-Type-Options', value: 'nosniff' },
         { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
