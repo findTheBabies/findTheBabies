@@ -53,12 +53,11 @@ Pull requests and manual runs of **Hosting public contracts** test public routes
 and metadata in the Hosting emulator and authorization in the Firestore
 emulator with synthetic records.
 
-Build from a clean checkout of the release commit. After a production Hosting
-deploy, compare the published revision with that checkout:
-
-```sh
-test "$(curl -fsS https://findthebabies.org/version.txt)" = "$(git rev-parse HEAD)"
-```
+Build from a clean checkout of the release commit. After deploying, run
+`bash scripts/verify-release.sh` from that checkout. The script compares both
+production hostnames with the checkout revision and compares the live default
+Firestore rules with the committed source. It requires `curl`, `jq`, and an
+authenticated `gcloud` account with Firebase Rules read access.
 
 Check the homepage without JavaScript, the Markdown alternate, crawler policy,
 disclosure file and alert routes. With an authorized test account, open the
