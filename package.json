@@ -21,7 +21,7 @@
   "devDependencies": {
     "vite": "^7.0.0",
     "@firebase/rules-unit-testing": "^5.0.0",
-    "@playwright/test": "^1.56.0"
+    "@playwright/test": "^1.65.2"
   },
   "overrides": {
     "@grpc/grpc-js": "^1.13.6"
