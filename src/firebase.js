@@ -1,10 +1,19 @@
 import {initializeApp} from 'firebase/app';
+import {initializeAppCheck, ReCaptchaEnterpriseProvider} from 'firebase/app-check';
 import {getAuth, connectAuthEmulator} from 'firebase/auth';
 import {getFirestore, connectFirestoreEmulator} from 'firebase/firestore';
 import {brands} from './brands';
 
 export const brand = brands[__SITE__];
 export const app = initializeApp(__FIREBASE__);
+const productionHosts = [brand.domain, `www.${brand.domain}`];
+if (import.meta.env.PROD && __FIREBASE__.appCheckSiteKey && productionHosts.includes(location.hostname)) {
+  initializeAppCheck(app, {
+    provider: new ReCaptchaEnterpriseProvider(__FIREBASE__.appCheckSiteKey),
+    isTokenAutoRefreshEnabled: true,
+  });
+}
+
 export const auth = getAuth(app);
 export const db = getFirestore(app);
 
