@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { build } from 'vite';
 import { readFile, writeFile } from 'node:fs/promises';
 import { brands } from '../src/brands.js';
@@ -11,6 +12,9 @@ const brand = brands[key];
 const config = JSON.parse(await readFile(`config/${key}.json`, 'utf8'));
 if (config.projectId !== brand.project) throw new Error(`Wrong Firebase project for ${key}`);
 await build({ define: { __SITE__: JSON.stringify(key), __FIREBASE__: JSON.stringify(config) }, build: { outDir: 'dist', emptyOutDir: true } });
+
+const revision = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' });
+await writeFile('dist/version.txt', revision);
 
 const htmlPath = 'dist/index.html';
 let html = await readFile(htmlPath, 'utf8');

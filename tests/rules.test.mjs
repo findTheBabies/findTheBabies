@@ -4,7 +4,7 @@ import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebas
 import { collection, deleteDoc, deleteField, doc, getDoc, getDocs, query, serverTimestamp, setDoc, Timestamp, updateDoc, where } from 'firebase/firestore';
 
 // This test suite refuses to connect to a live database.
-if (!process.env.FIRESTORE_EMULATOR_HOST) {
+if (!/^127\.0\.0\.1:[0-9]+$/.test(process.env.FIRESTORE_EMULATOR_HOST ?? '')) {
   throw new Error('Start the Firestore emulator and set FIRESTORE_EMULATOR_HOST before running rules tests.');
 }
 
@@ -198,4 +198,14 @@ test('members manage only their own alert area', async () => {
     { tokens: ['1', '2', '3', '4', '5', '6'] }, { extra: 1 }, { updatedAt: Timestamp.fromMillis(0) }])
     await assertFails(setDoc(ref, sub(patch)));
   await assertSucceeds(deleteDoc(ref));
+});
+
+test('profile length limits hold across valid and invalid boundary inputs', async () => {
+  const ref = profile(dbFor('owner'));
+  for (const [field, max] of [['displayName', 100], ['focus', 240]]) {
+    for (const length of [0, 1, max - 1, max, max + 1, max + 2]) {
+      const write = setDoc(ref, valid({ [field]: 'x'.repeat(length) }));
+      await (length <= max ? assertSucceeds(write) : assertFails(write));
+    }
+  }
 });
