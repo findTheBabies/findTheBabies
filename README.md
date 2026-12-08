@@ -46,3 +46,22 @@ Run `npm ci` and `npm run test:hosting` using Node.js 24 and Firebase CLI 15.34.
 After a separately approved production release, verify the same public URLs, then ask a maintainer to dispatch the one-domain Cloudflare Agent Readiness preview and record the sanitized result in the tracking issue. Keep raw scan reports and IDs private.
 
 The site maintainer renews `public/.well-known/security.txt` before its expiry and confirms the W3Develops disclosure contacts still accept reports for this site. Keep the public robots exclusions and the approved Content Signals for search, AI input, and training.
+
+### Verify a Hosting release
+
+Pull requests and manual runs of **Hosting public contracts** test public routes
+and metadata in the Hosting emulator and authorization in the Firestore
+emulator with synthetic records.
+
+Build from a clean checkout of the release commit. After a production Hosting
+deploy, compare the published revision with that checkout:
+
+```sh
+test "$(curl -fsS https://findthebabies.org/version.txt)" = "$(git rev-parse HEAD)"
+```
+
+Check the homepage without JavaScript, the Markdown alternate, crawler policy,
+disclosure file and alert routes. With an authorized test account, open the
+signed-in newsletter page and dashboard without sending a campaign. Run the
+Cloudflare Agent Readiness scan manually and record the sanitized results in
+issues #12 and #11.

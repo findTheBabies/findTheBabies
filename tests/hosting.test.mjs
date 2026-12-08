@@ -95,3 +95,12 @@ test('homepage carries canonical, social and JSON-LD metadata, and llms.txt summ
   assert.ok(text.startsWith(`# ${brand.name}\n\n> `));
   assert.ok(text.includes(`https://${brand.domain}/`));
 });
+
+test('release exposes its Git revision as plain text', async () => {
+  const response = await request('/version.txt');
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get('content-type'), /^text\/plain(?:;|$)/i);
+  const revision = await response.text();
+  assert.match(revision, /^[0-9a-f]{40}\n$/);
+  assert.equal(revision, await readFile('dist/version.txt', 'utf8'));
+});
