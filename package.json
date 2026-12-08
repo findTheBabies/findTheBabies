@@ -20,7 +20,7 @@
   },
   "devDependencies": {
     "vite": "^7.0.0",
-    "@firebase/rules-unit-testing": "^5.0.0",
+    "@firebase/rules-unit-testing": "^6.0.0",
     "@playwright/test": "^1.56.0"
   },
   "overrides": {
