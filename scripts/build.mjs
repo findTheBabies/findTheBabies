@@ -2,6 +2,8 @@ import { build } from 'vite';
 import { readFile, writeFile } from 'node:fs/promises';
 import { brands } from '../src/brands.js';
 import { publicHeaders, writePublicContent } from './public-content.mjs';
+import { llmsTxt, seoHead } from './seo.mjs';
+import { profile } from './site-profile.mjs';
 
 // Builds the FindTheBabies site into dist/ and writes firebase.json for it.
 const key = 'findthebabies';
@@ -17,9 +19,14 @@ html = html
   .replace('A new place for ideas, community, and meaningful action.', brand.description);
 await writePublicContent(html, brand);
 
+// Canonical, social cards and JSON-LD go on the public homepage only, not the app shell.
+const homepage = await readFile('dist/index.html', 'utf8');
+await writeFile('dist/index.html', homepage.replace('</head>', () => seoHead(brand, profile) + '</head>'));
+
 // Real robots.txt and sitemap (otherwise the SPA rewrite serves index.html for them).
 const site = `https://${brand.domain}`;
-await writeFile('dist/robots.txt', `User-agent: *\nAllow: /\nContent-Signal: search=yes, ai-input=no, ai-train=no\nDisallow: /dashboard\n\nSitemap: ${site}/sitemap.xml\n`);
+await writeFile('dist/robots.txt', `User-agent: *\nAllow: /\nContent-Signal: search=yes, ai-input=yes, ai-train=yes\nDisallow: /dashboard\n\nSitemap: ${site}/sitemap.xml\n`);
+await writeFile('dist/llms.txt', llmsTxt(brand, profile));
 await writeFile('dist/sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>${site}/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>\n  <url><loc>${site}/alerts</loc><changefreq>hourly</changefreq><priority>0.9</priority></url>\n</urlset>\n`);
 
 // Service worker for device notifications. It must be served from the site root.

@@ -51,7 +51,7 @@ test('robots exclusions and canonical sitemap still work', async () => {
   assert.match(response.headers.get('content-type'), /^text\/plain/i);
   const robots = await response.text();
   assert.match(robots, /^Disallow: \/dashboard$/m);
-  assert.match(robots, /^Content-Signal: search=yes, ai-input=no, ai-train=no$/m);
+  assert.match(robots, /^Content-Signal: search=yes, ai-input=yes, ai-train=yes$/m);
   assert.ok(robots.includes(`Sitemap: https://${brand.domain}/sitemap.xml`));
   const sitemap = await request('/sitemap.xml');
   assert.equal(sitemap.status, 200);
@@ -74,4 +74,24 @@ test('security.txt is served as plain text with the approved reporting channels'
   const expiry = Date.parse(body.match(/^Expires: (.+)$/m)?.[1]);
   assert.ok(expiry > Date.now(), 'Renew the disclosure file before it expires');
   assert.ok(expiry - Date.now() < 366 * 24 * 60 * 60 * 1000, 'Expiry must be less than one year away');
+});
+
+test('homepage carries canonical, social and JSON-LD metadata, and llms.txt summarizes the site', async () => {
+  const html = await (await request('/')).text();
+  assert.ok(html.includes(`<link rel="canonical" href="https://${brand.domain}/">`));
+  assert.match(html, /<meta property="og:title" content="[^"]+">/);
+  assert.match(html, /<meta name="twitter:card" content="summary(?:_large_image)?">/);
+  const ld = html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
+  assert.ok(ld, 'JSON-LD block missing');
+  const graph = JSON.parse(ld[1])['@graph'];
+  assert.ok(graph.some(node => node['@type'] === 'WebSite' && node.url === `https://${brand.domain}/`));
+  const shell = await readFile('dist/app-shell.html', 'utf8');
+  assert.doesNotMatch(shell, /rel="canonical"/);
+
+  const llms = await request('/llms.txt');
+  assert.equal(llms.status, 200);
+  assert.match(llms.headers.get('content-type'), /^text\/plain/i);
+  const text = await llms.text();
+  assert.ok(text.startsWith(`# ${brand.name}\n\n> `));
+  assert.ok(text.includes(`https://${brand.domain}/`));
 });
