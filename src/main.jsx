@@ -1,11 +1,11 @@
 import {NewsletterAdminTabs, NewsletterSubscription} from './newsletter/Newsletter';
 import React, {useEffect, useState} from 'react';
 import {createRoot} from 'react-dom/client';
-import {onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signOut} from 'firebase/auth';
+import {onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, signOut} from 'firebase/auth';
 import {doc, getDoc, setDoc, deleteDoc, serverTimestamp, collection, getDocs} from 'firebase/firestore';
 import {ArrowUpRight, ArrowRight, Sprout, Network, Sparkles, Bookmark, Check, LogOut, Menu, X, ShieldCheck, LayoutDashboard, UserRound, Users, Trash2, RefreshCw} from 'lucide-react';
 import {brand, auth, db} from './firebase';
-import {AlertsPreview, AlertsPage, AlertDetail, AlertArea, AdminAlerts} from './alerts';
+import {AlertsPreview, AlertsPage, AlertDetail, AlertArea, AdminAlerts, isInstalled} from './alerts';
 import './style.css';
 
 const provider = new GoogleAuthProvider();
@@ -33,10 +33,11 @@ function App(){
   const [isAdmin,setIsAdmin]=useState(false);
   const [path,setPath]=useState(currentPath), [profile,setProfile]=useState(null), [loaded,setLoaded]=useState(false), [saved,setSaved]=useState('');
   useEffect(()=>onAuthStateChanged(auth,u=>{setUser(u);setIsAdmin(false);if(u)u.getIdTokenResult(true).then(t=>setIsAdmin(t.claims.admin===true)).catch(()=>{});setReady(true);setProfile(null);setLoaded(false);setError('');setSaved('');}),[]);
+  useEffect(()=>{getRedirectResult(auth).then(r=>{const next=sessionStorage.getItem('after-login');sessionStorage.removeItem('after-login');if(r&&next)navigate(next)}).catch(()=>{sessionStorage.removeItem('after-login');setError('Google sign-in could not finish. Please try again.')})},[]);
   useEffect(()=>{const pop=()=>setPath(currentPath());window.addEventListener('popstate',pop);return()=>window.removeEventListener('popstate',pop)},[]);
   useEffect(()=>{let current=true;if(user){getDoc(doc(db,'profiles',user.uid)).then(s=>{if(current){setProfile(s.exists()?s.data():{displayName:user.displayName||'',focus:'',bookmarks:[]});setLoaded(true)}}).catch(()=>{if(current)setError('Your profile could not load. Please refresh and try again.')})}return()=>{current=false}},[user]);
   function navigate(p){history.pushState({},'',p);setPath(p);setMenu(false);setError('');window.scrollTo(0,0);}
-  async function login(next='/dashboard'){setError('');setBusy(true);try{await signInWithPopup(auth,provider);navigate(typeof next==='string'?next:'/dashboard')}catch(e){setError(e.code==='auth/popup-closed-by-user'?'Sign-in was closed. You can try again.':e.code==='auth/popup-blocked'?'Please allow the Google sign-in popup, then try again.':'Google sign-in could not finish. Please try again.')}finally{setBusy(false)}}
+  async function login(next='/dashboard'){setError('');setBusy(true);try{if(isInstalled()){sessionStorage.setItem('after-login',typeof next==='string'?next:'/dashboard');await signInWithRedirect(auth,provider);return}await signInWithPopup(auth,provider);navigate(typeof next==='string'?next:'/dashboard')}catch(e){setError(e.code==='auth/popup-closed-by-user'?'Sign-in was closed. You can try again.':e.code==='auth/popup-blocked'?'Please allow the Google sign-in popup, then try again.':'Google sign-in could not finish. Please try again.')}finally{setBusy(false)}}
   async function logout(){setBusy(true);try{await signOut(auth);navigate('/')}catch{setError('Could not sign out. Please try again.')}finally{setBusy(false)}}
   async function save(next=profile){if(!user||!loaded||busy)return;setBusy(true);setError('');setSaved('');try{await setDoc(doc(db,'profiles',user.uid),{displayName:next.displayName.trim(),focus:next.focus.trim(),bookmarks:next.bookmarks,updatedAt:serverTimestamp()});setProfile(next);setSaved('Saved to your account.')}catch{setError('Your changes could not be saved. Please try again.')}finally{setBusy(false)}}
   function toggle(id){const bookmarks=profile.bookmarks.includes(id)?profile.bookmarks.filter(x=>x!==id):[...profile.bookmarks,id];save({...profile,bookmarks});}
