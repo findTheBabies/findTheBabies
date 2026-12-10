@@ -32,10 +32,14 @@ test('homepage exposes public content without JavaScript and links its Markdown 
 });
 
 test('unknown discovery and asset URLs return 404 while app deep links load', async () => {
-  for (const path of ['/.well-known/api-catalog', '/.well-known/unimplemented.json', '/assets/missing.js', '/unknown-page']) {
+  for (const path of ['/.well-known/api-catalog', '/.well-known/unimplemented.json',
+    '/assets/missing.js', '/assets/missing.css', '/unknown-page']) {
     const response = await request(path);
     assert.equal(response.status, 404, path);
     assert.doesNotMatch(await response.text(), /id="root"/, path);
+    if (path.startsWith('/assets/')) {
+      assert.equal(response.headers.get('cache-control'), 'no-cache', path);
+    }
   }
   const app = await readFile('dist/app-shell.html', 'utf8');
   for (const path of ['/alerts', '/alerts/readiness-fixture', '/privacy', '/dashboard', '/newsletter']) {
@@ -64,7 +68,7 @@ test('pages revalidate and their referenced assets have the correct content type
     const response = await request(path);
     assert.equal(response.status, 200, path);
     assert.match(response.headers.get('content-type') ?? '', contentType, path);
-    assert.match(response.headers.get('cache-control') ?? '', /\bimmutable\b/, path);
+    assert.equal(response.headers.get('cache-control'), 'no-cache', path);
   }
 });
 
