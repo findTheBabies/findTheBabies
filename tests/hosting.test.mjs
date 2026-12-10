@@ -45,6 +45,29 @@ test('unknown discovery and asset URLs return 404 while app deep links load', as
   }
 });
 
+test('pages revalidate and their referenced assets have the correct content types', async () => {
+  const assets = new Map();
+  for (const path of ['/', '/index.html', '/app-shell.html', '/alerts', '/alerts/',
+    '/alerts/readiness-fixture', '/dashboard', '/newsletter', '/privacy']) {
+    const response = await request(path);
+    assert.equal(response.status, 200, path);
+    assert.match(response.headers.get('cache-control') ?? '', /\bno-cache\b/, path);
+    const html = await response.text();
+    const stylesheet = html.match(/<link rel="stylesheet"[^>]+href="([^"]+)"/)?.[1];
+    const module = html.match(/<script type="module"[^>]+src="([^"]+)"/)?.[1];
+    assert.ok(stylesheet?.startsWith('/assets/'), path);
+    assert.ok(module?.startsWith('/assets/'), path);
+    assets.set(stylesheet, /^text\/css\b/i);
+    assets.set(module, /^(?:text|application)\/javascript\b/i);
+  }
+  for (const [path, contentType] of assets) {
+    const response = await request(path);
+    assert.equal(response.status, 200, path);
+    assert.match(response.headers.get('content-type') ?? '', contentType, path);
+    assert.match(response.headers.get('cache-control') ?? '', /\bimmutable\b/, path);
+  }
+});
+
 test('robots exclusions and canonical sitemap still work', async () => {
   const response = await request('/robots.txt');
   assert.equal(response.status, 200);

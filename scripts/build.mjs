@@ -50,6 +50,11 @@ await writeFile('firebase.json', JSON.stringify({
     ],
     headers: [
       ...publicHeaders,
+      // Cached HTML can reference asset hashes from a previous Hosting release.
+      ...['/', '/index.html', '/app-shell.html', '/alerts{,/**}', '/privacy{,/}',
+        '/dashboard{,/}', '/newsletter{,/}', '/version.txt'].map(source => ({
+        source, headers: [{ key: 'Cache-Control', value: 'no-cache' }],
+      })),
       { source: '/.well-known/security.txt', headers: [
         { key: 'Content-Type', value: 'text/plain; charset=utf-8' },
       ] },
