@@ -8,8 +8,8 @@ try {
   await page.goto(BASE + '/dashboard');
   const next = page.waitForEvent('popup');
   await page.getByRole('button', {name: 'Continue with Google'}).click();
-  const popup = await next; await popup.getByText('Add new account').click();
-  // Newer emulator UIs auto-generate the test user; fill fields only when they are shown.
+  const popup = await next; await popup.waitForLoadState();
+  await popup.getByRole('button', {name: 'Add new account'}).click();
   await popup.getByText('Auto-generate user information').click();
   await popup.getByText('Sign in with Google.com').click();
   await page.getByRole('heading', {name: 'My alert area'}).waitFor();
