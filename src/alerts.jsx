@@ -151,19 +151,33 @@ export function AlertDetail({id, navigate}) {
   </article>;
 }
 
+// iPhone and iPad only allow web notifications for sites added to the Home Screen.
+const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+export const isInstalled = () => window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone === true;
+const needsHomeScreen = () => isIOS() && !isInstalled();
+
 async function pushToken() {
   if (!brand.vapidKey) throw new Error('not-configured');
+  if (needsHomeScreen()) throw new Error('ios-install');
+  if (!('Notification' in window) || !('serviceWorker' in navigator)) throw new Error('unsupported');
+  if (Notification.permission === 'denied') throw new Error('denied');
+  // Ask first, while the tap still counts as a user action (Safari requires it).
+  const permission = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
+  if (permission === 'denied') throw new Error('denied');
+  if (permission !== 'granted') throw new Error('dismissed');
   const {getMessaging, getToken, isSupported} = await import('firebase/messaging');
-  if (!('serviceWorker' in navigator) || !(await isSupported())) throw new Error('unsupported');
-  const permission = await Notification.requestPermission();
-  if (permission !== 'granted') throw new Error('denied');
+  if (!(await isSupported())) throw new Error('unsupported');
   const registration = await navigator.serviceWorker.register('/firebase-messaging-sw.js');
   return getToken(getMessaging(app), {vapidKey: brand.vapidKey, serviceWorkerRegistration: registration});
 }
 const PUSH_ERRORS = {
   'not-configured': 'Device notifications are still being set up. Email alerts work now.',
-  unsupported: "This browser can't receive notifications. On iPhone, add this site to your Home Screen first, or use email alerts.",
-  denied: 'Notifications are blocked for this site. Allow them in your browser settings, or use email alerts.',
+  'ios-install': 'On iPhone, notifications only work from the Home Screen app: tap Share, then "Add to Home Screen", open FindTheBabies from your Home Screen, sign in, and turn this on there. Email alerts work now.',
+  unsupported: "This browser can't receive notifications. Try Chrome, Edge, Firefox or Safari, or use email alerts.",
+  dismissed: 'Notifications were not turned on. Save again and choose "Allow" when your browser asks.',
+  denied: isIOS()
+    ? 'Notifications are off for FindTheBabies. Turn them on in Settings > Notifications > FindTheBabies, then save again, or use email alerts.'
+    : 'Notifications are blocked for this site. Click the icon left of the address bar, set Notifications to Allow, reload, and save again. On a Mac, also allow your browser in System Settings > Notifications. Or use email alerts.',
 };
 
 export function AlertArea({user}) {
@@ -210,6 +224,7 @@ export function AlertArea({user}) {
     <fieldset><legend>Notify me by</legend>
       <label className="check"><input type="checkbox" checked={sub.email} onChange={(e) => setSub({...sub, email: e.target.checked})}/> Email to {user.email}</label>
       <label className="check"><input type="checkbox" checked={sub.push} onChange={(e) => setSub({...sub, push: e.target.checked})}/> Notifications on this device</label>
+      {needsHomeScreen() && <p className="hint">On iPhone, notifications need the Home Screen app. Tap Share, then "Add to Home Screen", and open FindTheBabies from there.</p>}
     </fieldset>
     <div className="form-actions">
       <button className="button" disabled={busy} type="submit">{busy ? 'Saving…' : exists ? 'Update alert area' : 'Start alerts'} <Bell size={16}/></button>
