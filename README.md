@@ -12,17 +12,20 @@ React + Vite single-page site on classic Firebase Hosting (project `studio-57894
 - `/alerts` and `/alerts/:id`: active official alerts (law enforcement / NCMEC only), with a share kit (share, copy post, print poster).
 - Dashboard "My alert area": zip code + radius, email and/or device notifications (`subscriptions/{uid}`).
 - Admin "Post an alert" form (needs the `admin` custom claim). Every alert requires an agency, an official https link and a case number. Marking an alert found/closed removes the photo and description (enforced in rules).
+- Installable app (`public/manifest.webmanifest`, icons from `node scripts/make-icons.mjs`). iPhone/iPad only allow web push from the Home Screen app, so the dashboard tells iPhone users to "Add to Home Screen" first; inside the installed app, Google sign-in uses a redirect. Sign-in runs on `findthebabies.org` (`authDomain`) so it works where browsers block third-party storage (Safari, iOS).
 - `functions/` `notifyAlertArea`: when an alert is published, notifies members whose zip is within range (device push via FCM, email queued in `mail/`). Sends once per alert; results in `alertStats/{id}`.
 
 ```bash
 npm install && (cd functions && npm install)
 npm run dev          # local preview
 npm run build        # builds dist/ (incl. firebase-messaging-sw.js) and writes firebase.json
+                     # (set SUPPORT_EMAIL=... to include the Google sign-in settings block)
 npm test             # rules tests + notification e2e in emulators (needs Java 21+)
 npm run emulators    # local emulators (ports 8181/9199/5101) ...
 npm run dev:test     # ... and the site wired to them; seed with
 FIRESTORE_EMULATOR_HOST=127.0.0.1:8181 node functions/test/seed-demo.mjs
 node tests/alerts.e2e.mjs   # signed-in alert-area flow (set BASE if Vite picks another port)
+node tests/iphone.e2e.mjs   # manifest/icons, iPhone Home Screen guidance, blocked-notification message
 firebase deploy --only hosting,firestore   # site, rules and the alerts index
 firebase deploy --only functions           # needs the Blaze plan
 ```
