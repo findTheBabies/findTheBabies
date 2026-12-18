@@ -1,0 +1,61 @@
+name: ZAP baseline
+
+# Passive OWASP ZAP scan of the local production build served by the Firebase
+# Hosting emulator, so the real firebase.json headers, CSP and rewrites are
+# checked. Sends no attacks, never contacts production and uses no credentials.
+# Fails on high-severity alerts with medium or higher confidence; the full list
+# is on the run summary and in the uploaded report.
+on:
+  pull_request:
+    paths:
+      - firebase.json
+      - tests/security/**
+      - .github/workflows/zap.yml
+  schedule:
+    - cron: '41 8 * * 1' # Mondays 08:41 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zap-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  baseline:
+    name: ZAP baseline scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - name: Install pinned ZAP 2.17.1
+        run: |
+          curl -fsSL --max-time 120 https://github.com/zaproxy/zaproxy/releases/download/v2.17.1/ZAP_2.17.1_Crossplatform.zip -o "$RUNNER_TEMP/zap.zip"
+          echo "128968bed4afebc7bc4d6170d34d31927f69e2b52913b164450c8567eef7100e  $RUNNER_TEMP/zap.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/zap.zip" -d "$RUNNER_TEMP"
+      - name: Passive scan of the local Hosting build
+        run: |
+          export ZAP_RUNNER="$RUNNER_TEMP/ZAP_2.17.1/zap.sh" ZAP_PLAN="$PWD/tests/security/zap.yaml"
+          npx -y firebase-tools@15.38.1 emulators:exec --only hosting --project demo-zap 'bash "$ZAP_RUNNER" -cmd -autorun "$ZAP_PLAN"'
+          node tests/security/summarize-zap.mjs /tmp/ftb-zap-raw.json
+          cat security-report/zap.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: zap-baseline-report
+          path: security-report/
+          if-no-files-found: ignore
+          retention-days: 14
