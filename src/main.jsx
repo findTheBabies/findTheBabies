@@ -7,6 +7,7 @@ import {ArrowUpRight, ArrowRight, Sprout, Network, Sparkles, Bookmark, Check, Lo
 import {brand, auth, db} from './firebase';
 import {AlertsPreview, AlertsPage, AlertDetail, AlertArea, AdminAlerts, isInstalled} from './alerts';
 import './style.css';
+import './public-page-choice.css';
 
 const provider = new GoogleAuthProvider();
 provider.setCustomParameters({prompt:'select_account'});
