@@ -1,74 +1,22 @@
-import {NewsletterAdminTabs, NewsletterSubscription} from './newsletter/Newsletter';
-import React, {useEffect, useState} from 'react';
-import {createRoot} from 'react-dom/client';
-import {onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, signOut} from 'firebase/auth';
-import {doc, getDoc, setDoc, deleteDoc, serverTimestamp, collection, getDocs} from 'firebase/firestore';
-import {ArrowUpRight, ArrowRight, Sprout, Network, Sparkles, Check, ShieldCheck, Users, Trash2, RefreshCw} from 'lucide-react';
-import {brand, auth, db} from './firebase';
-import {AlertsPreview, AlertsPage, AlertDetail, AdminAlerts, isInstalled} from './alerts';
-import {SiteHeader} from './SiteHeader';
-import {MemberDashboard} from './MemberDashboard';
+import '@fontsource-variable/dm-sans';
+import '@fontsource-variable/manrope';
 import './style.css';
-import './public-page-choice.css';
 import './dashboard.css';
+import './public-page-choice.css';
+import React, {StrictMode} from 'react';
+import {createRoot, hydrateRoot} from 'react-dom/client';
+import {App} from './App';
+import {cleanPath} from './router';
 
-const provider = new GoogleAuthProvider();
-provider.setCustomParameters({prompt:'select_account'});
-document.documentElement.dataset.theme = brand.theme;
-function Mark(){const Icon = {sprout:Sprout,network:Network,star:Sparkles}[brand.mark];return <span className="brand-mark">{Icon ? <Icon size={23}/> : 'JJ'}</span>;}
-function AdminPanel(){
-  const [rows,setRows]=useState(null), [busy,setBusy]=useState(false), [err,setErr]=useState('');
-  async function load(){setBusy(true);setErr('');try{const snap=await getDocs(collection(db,'profiles'));setRows(snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.updatedAt?.toMillis?.()||0)-(a.updatedAt?.toMillis?.()||0)))}catch{setErr('Could not load member profiles.')}finally{setBusy(false)}}
-  async function remove(id){if(!window.confirm('Delete this member\'s saved dashboard profile? Their sign-in account stays.'))return;setBusy(true);try{await deleteDoc(doc(db,'profiles',id));setRows(rows.filter(r=>r.id!==id))}catch{setErr('Could not delete that profile.')}finally{setBusy(false)}}
-  useEffect(()=>{load()},[]);
-  return <section className="admin-panel"><div className="saved-heading"><h2><Users size={20}/> Admin: member profiles</h2><span>{rows?rows.length+' saved':'…'}</span><button className="icon-button" aria-label="Refresh member profiles" disabled={busy} onClick={load}><RefreshCw size={18}/></button></div>
-    {err&&<p role="alert" className="alert">{err}</p>}
-    {rows&&rows.length===0&&<p className="muted">No members have saved a profile yet.</p>}
-    {rows&&rows.length>0&&<div className="admin-table" role="table" aria-label="Member profiles"><div className="admin-row admin-head" role="row"><span role="columnheader">Name</span><span role="columnheader">Exploring</span><span role="columnheader">Saved</span><span role="columnheader">Updated</span><span role="columnheader"><span className="sr-only">Actions</span></span></div>
-      {rows.map(r=><div className="admin-row" role="row" key={r.id}><span role="cell">{r.displayName||'—'}<small>{r.id}</small></span><span role="cell">{r.focus||'—'}</span><span role="cell">{(r.bookmarks||[]).join(', ')||'—'}</span><span role="cell">{r.updatedAt?.toDate?.().toLocaleDateString()||'—'}</span><span role="cell"><button className="icon-button" aria-label={'Delete profile '+(r.displayName||r.id)} disabled={busy} onClick={()=>remove(r.id)}><Trash2 size={16}/></button></span></div>)}
-    </div>}
-    <p className="hint">Only accounts with the admin flag can see this. Sign-in accounts themselves are managed in the Firebase console.</p>
-  </section>;
-}
-const currentPath = () => location.pathname.replace(/\/+$/, '') || '/';
+const root = document.getElementById('root');
+const path = cleanPath(window.location.pathname);
+const app = <StrictMode><App initialPath={path}/></StrictMode>;
 
-function App(){
-  const [user,setUser]=useState(null), [ready,setReady]=useState(false), [busy,setBusy]=useState(false), [error,setError]=useState('');
-  const [isAdmin,setIsAdmin]=useState(false);
-  const [path,setPath]=useState(currentPath), [profile,setProfile]=useState(null), [loaded,setLoaded]=useState(false), [saved,setSaved]=useState('');
-  useEffect(()=>onAuthStateChanged(auth,u=>{setUser(u);setIsAdmin(false);if(u)u.getIdTokenResult(true).then(t=>setIsAdmin(t.claims.admin===true)).catch(()=>{});setReady(true);setProfile(null);setLoaded(false);setError('');setSaved('');}),[]);
-  useEffect(()=>{getRedirectResult(auth).then(r=>{const next=sessionStorage.getItem('after-login');sessionStorage.removeItem('after-login');if(r&&next)navigate(next)}).catch(()=>{sessionStorage.removeItem('after-login');setError('Google sign-in could not finish. Please try again.')})},[]);
-  useEffect(()=>{const pop=()=>setPath(currentPath());window.addEventListener('popstate',pop);return()=>window.removeEventListener('popstate',pop)},[]);
-  useEffect(()=>{let current=true;if(user){getDoc(doc(db,'profiles',user.uid)).then(s=>{if(current){setProfile(s.exists()?s.data():{displayName:user.displayName||'',focus:'',bookmarks:[]});setLoaded(true)}}).catch(()=>{if(current)setError('Your profile could not load. Please refresh and try again.')})}return()=>{current=false}},[user]);
-  function navigate(p){history.pushState({},'',p);setPath(p);setError('');window.scrollTo(0,0);}
-  async function login(next='/dashboard'){setError('');setBusy(true);try{if(isInstalled()){sessionStorage.setItem('after-login',typeof next==='string'?next:'/dashboard');await signInWithRedirect(auth,provider);return}await signInWithPopup(auth,provider);navigate(typeof next==='string'?next:'/dashboard')}catch(e){setError(e.code==='auth/popup-closed-by-user'?'Sign-in was closed. You can try again.':e.code==='auth/popup-blocked'?'Please allow the Google sign-in popup, then try again.':'Google sign-in could not finish. Please try again.')}finally{setBusy(false)}}
-  async function logout(){setBusy(true);try{await signOut(auth);navigate('/')}catch{setError('Could not sign out. Please try again.')}finally{setBusy(false)}}
-  async function save(next=profile){if(!user||!loaded||busy)return;setBusy(true);setError('');setSaved('');try{await setDoc(doc(db,'profiles',user.uid),{displayName:next.displayName.trim(),focus:next.focus.trim(),bookmarks:next.bookmarks,updatedAt:serverTimestamp()});setProfile(next);setSaved('Saved to your account.')}catch{setError('Your changes could not be saved. Please try again.')}finally{setBusy(false)}}
-  function toggle(id){const bookmarks=profile.bookmarks.includes(id)?profile.bookmarks.filter(x=>x!==id):[...profile.bookmarks,id];save({...profile,bookmarks});}
-  async function clear(){if(!window.confirm('Clear your saved resources and dashboard profile? Your sign-in account will remain.'))return;setBusy(true);try{await deleteDoc(doc(db,'profiles',user.uid));setProfile({displayName:user.displayName||'',focus:'',bookmarks:[]});setSaved('Dashboard data cleared.')}catch{setError('Could not clear your dashboard data. Please try again.')}finally{setBusy(false)}}
-  const dashboard=path==='/dashboard';
-  const alertId=path.startsWith('/alerts/')?decodeURIComponent(path.slice(8)):'';
-  const subscribe=()=>user?(navigate('/dashboard'),setTimeout(()=>document.getElementById('alert-area')?.scrollIntoView(),50)):login('/dashboard');
-  useEffect(()=>{if(path==='/alerts'||!alertId)document.title=brand.name+' — '+brand.eyebrow},[path]);
-  return <>
-    <a className="skip" href="#main">Skip to content</a>
-    <SiteHeader mark={<Mark/>} path={path} user={user} ready={ready} busy={busy} login={login} navigate={navigate} isAdmin={isAdmin}/>
-    {error&&<div role="alert" className="alert wrap">{error}</div>}
-    <main id="main">
-    {dashboard ? !ready ? <section className="wrap account-gate"><p>Loading your account…</p></section> : !user ? <section className="wrap account-gate"><ShieldCheck size={38}/><p className="eyebrow">Your personal space</p><h1>Welcome back.</h1><p>Sign in to manage local alerts, saved resources, and your account.</p><button className="button" disabled={busy} onClick={login}>Continue with Google <ArrowRight size={18}/></button><button className="text-button" onClick={()=>navigate('/')}>Back to the website</button></section> : <MemberDashboard key={user.uid} user={user} profile={profile} loaded={loaded} busy={busy} saved={saved}
-      setProfile={setProfile} save={save} toggle={toggle} clear={clear} logout={logout} navigate={navigate}
-      adminTools={isAdmin && <NewsletterAdminTabs user={user} region="us-west2" mainLabel="Site admin"><AdminAlerts user={user} navigate={navigate}/><AdminPanel/></NewsletterAdminTabs>}/>
-    : path==='/alerts' ? <AlertsPage navigate={navigate} onSubscribe={subscribe} user={user}/> : alertId ? <AlertDetail key={alertId} id={alertId} navigate={navigate}/> : path==='/newsletter' ? <section className="wrap account-gate"><h1>Newsletter</h1>{!ready ? <p>Checking your sign-in…</p> : user ? <NewsletterSubscription user={user} region="us-west2"/> : <><p>Sign in to choose whether to get newsletter updates by email.</p><button type="button" disabled={busy} onClick={()=>login('/newsletter')}>Continue with Google</button>{error&&<p role="alert">{error}</p>}</>}</section> : path==='/privacy' ? <section className="wrap legal"><p className="eyebrow">Your information</p><h1>Privacy, in plain language.</h1><p>This site uses Firebase Authentication for Google sign-in. Signing in shares your Google account ID, name, email address, and profile picture with this site. We do not receive your Google password or access to your Gmail.</p><h2>What we save</h2><p>Your dashboard stores the display name, general interest or goal, saved resource selections, and last-update time you choose to save. If you turn on alerts, we also store your zip code, alert radius, chosen notification methods, and a notification token for each device you enable. We use these only to send missing-child alerts for your area. These are stored in this site’s Firebase project and are accessible to your account and authorized project administrators. Hosting and authentication providers may process security and service logs.</p><h2>Your choices</h2><p>You can clear your dashboard data in the dashboard. To request deletion of your sign-in account or ask a privacy question, contact <a href={'mailto:'+brand.contact}>{brand.contact}</a>. Do not email sensitive case information.</p><h2>Alerts about children</h2><p>Alerts on this site are copied from official sources such as law enforcement and NCMEC, and each one links to its source. When an alert ends, we remove the child's photo and description. To ask for a correction or removal, contact us.</p><h2>What this site is for</h2><p>This site shares official alerts and resources. It does not accept case reports, tips, evidence, or information about children from the public. Report sightings to 911 or the agency named in the alert. No advertising trackers are used. Optional Cloudflare Web Analytics counts visits on selected public pages only with your permission. It receives page addresses, referrers and browser performance data. Change your choice in Analytics settings at the bottom of the homepage. This browser stores your choice. Links to other organizations are resources, not claims of partnership.</p><button className="button" onClick={()=>navigate('/')}>Back to home <ArrowRight size={17}/></button></section> : <>
-      <section className="hero wrap"><div className="hero-copy"><p className="eyebrow"><span className="dot"/>{brand.eyebrow}</p><h1>{brand.title[0]}<br/><em>{brand.title[1]}</em></h1><p className="lead">{brand.description}</p><div className="hero-actions"><a className="button" href="/alerts" onClick={e=>{e.preventDefault();navigate('/alerts')}}>See active alerts <ArrowRight size={18}/></a><button className="text-button" onClick={subscribe} disabled={!ready||busy}>{user?'My alert area':'Get alerts near me'} <ArrowUpRight size={18}/></button></div><p className="launch-label"><span className="dot"/>{brand.label}</p></div>
-      <div className={'hero-art '+brand.theme} aria-hidden="true"><div className="art-grid"/><span className="art-label">{brand.name} / 001</span>{brand.theme==='garden'?<div className="plant"><div className="stem"/><i className="leaf l1"/><i className="leaf l2"/><i className="leaf l3"/><div className="seed"/><span className="orbit one"/><span className="orbit two"/></div>:brand.theme==='civic'?<div className="civic-art"><div className="column c1"/><div className="column c2"/><div className="column c3"/><div className="sun"/><div className="arc"/></div>:brand.theme==='hope'?<div className="hope-art"><div className="halo h1"/><div className="halo h2"/><div className="halo h3"/><div className="light"/><i className="star s1">✦</i><i className="star s2">✦</i><i className="star s3">✦</i></div>:<div className="personal-art"><span className="giant-j">J<span>J</span></span><div className="personal-ring"/><span className="spark">✳</span></div>}<div className="art-caption"><span>{brand.cardTitle}</span><small>{brand.cardSub}</small></div></div></section>
-      <AlertsPreview navigate={navigate} onSubscribe={subscribe} user={user}/>
-      <section id="about" className="about wrap"><div className="section-heading"><p className="eyebrow">01 / The idea</p><h2>{brand.heading}</h2><p>{brand.about}</p></div><div className="pillars">{brand.pillars.map(([title,text],i)=><article key={title}><span className="number">0{i+1}</span><h3>{title}</h3><p>{text}</p></article>)}</div></section>
-      <section id="resources" className="resource-section"><div className="wrap"><div className="row-heading"><div><p className="eyebrow">02 / A place to start</p><h2>Useful connections.</h2></div><span className="muted">Explore. Save. Come back.</span></div><div className="resource-grid">{brand.resources.map(([id,title,desc,url])=><a key={id} className="resource-link" href={url} target={url.startsWith('http')?'_blank':undefined} rel="noreferrer"><span className="resource-top"><span className="tag">{id==='resources'?'Explore':id==='community'?'Connect':'Discover'}</span><ArrowUpRight size={23}/></span><h3>{title}</h3><p>{desc}</p></a>)}</div></div></section>
-      <section id="roadmap" className="wrap roadmap"><div><p className="eyebrow">03 / Looking ahead</p><h2>A beginning.<br/>Not the finished story.</h2><p>We’re starting small and building with intention.</p></div><ol>{brand.roadmap.map((item,i)=><li key={item}><span>{i===0?<Check size={17}/>:'0'+(i+1)}</span><div>{item}<small>{i===0?'Available now':'Planned'}</small></div></li>)}</ol></section>
-      <section className="wrap"><div className="join"><div><p className="eyebrow">Be part of the network</p><h2>More eyes. Faster.</h2><p>Sign in, set your zip code, and get official missing-child alerts for your area the moment they're issued.</p></div><button className="button light" onClick={subscribe} disabled={!ready||busy}>{user?'My alert area':'Sign up for alerts'}<ArrowUpRight size={18}/></button></div>{brand.notice&&<p className="notice">{brand.notice}</p>}</section>
-    </>}
-    </main>
-    <footer className="wrap"><div><a href="/" className="wordmark"><Mark/>{brand.name}</a><p>{brand.footer}</p></div><div className="footer-links"><a href="/newsletter" onClick={e=>{e.preventDefault();navigate('/newsletter')}}>Newsletter</a><a href={'mailto:'+brand.contact}>Contact <ArrowUpRight size={14}/></a><a href="/privacy" onClick={e=>{e.preventDefault();navigate('/privacy')}}>Privacy</a><span>© {new Date().getFullYear()} {brand.name}</span></div></footer>
-  </>;
-}
-createRoot(document.getElementById('root')).render(<React.StrictMode><App/></React.StrictMode>);
+// Public pages arrive with their content already in them (scripts/build.mjs), and React picks up from there.
+const builtFor = root.dataset.page;
+if (builtFor === path || (builtFor === '/alerts/*' && path.startsWith('/alerts/'))) hydrateRoot(root, app);
+else createRoot(root).render(app);
+
+// Tells public/start-check.js that the page works.
+document.documentElement.dataset.started = '';
+document.getElementById('start-help')?.remove();

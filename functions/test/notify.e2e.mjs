@@ -11,6 +11,7 @@ const db = getFirestore(), auth = getAuth();
 const wait = async (fn, ms = 20000) => { const end = Date.now() + ms; for (;;) { const v = await fn(); if (v) return v; if (Date.now() > end) throw Error('timed out'); await new Promise((r) => setTimeout(r, 300)); } };
 
 test('notifies members in range by email, skips those out of range, and sends only once', async () => {
+  for (const name of ['subscriptions', 'alerts', 'alertStats', 'mail']) await db.recursiveDelete(db.collection(name));
   const users = {near: '62702', far: '90210', noEmail: '62703'};
   for (const [uid, zip] of Object.entries(users)) {
     await auth.createUser({uid, email: `${uid}@example.com`, emailVerified: true}).catch(() => {});
@@ -31,4 +32,8 @@ test('notifies members in range by email, skips those out of range, and sends on
   await ref.update({description: 'Edited', updatedAt: Timestamp.now()});
   await new Promise((r) => setTimeout(r, 3000));
   assert.equal((await db.collection('mail').get()).size, 1, 'editing an active alert must not resend');
+
+  await ref.parent.doc('e2e-bad-zip').set({...(await ref.get()).data(), lastSeenZip: '00000'});
+  const missed = await wait(async () => { const data = (await db.doc('alertStats/e2e-bad-zip').get()).data(); return data?.finishedAt && data; });
+  assert.deepEqual([missed.error, missed.recipients], ['unknown-zip', 0], 'an alert nobody could get says why');
 });

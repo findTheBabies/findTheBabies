@@ -1,11 +1,42 @@
-import React from 'react';
-import {ArrowRight, ArrowUpRight, Bell, Bookmark, Check, LogOut, Mail, MapPin, ShieldCheck, Siren, UserRound} from 'lucide-react';
-import {AlertArea, useActiveAlerts} from './alerts';
-import {brand} from './firebase';
+import React, {useEffect, useState} from 'react';
+import {ArrowUpRight, Bookmark, LogOut, Mail, MapPin, ShieldCheck, Siren, UserRound} from 'lucide-react';
+import {deleteDoc, doc, getDoc, serverTimestamp, setDoc} from 'firebase/firestore/lite';
+import {AlertArea} from './AlertArea';
+import {useActiveAlerts} from './alerts';
+import {brand, db} from './firebase';
+import {Link} from './router';
 
-function DashboardAlerts({navigate}) {
-  const {alerts, error} = useActiveAlerts();
+function useProfile(user) {
+  const blank = {displayName: user.displayName || '', focus: '', bookmarks: []};
+  const ref = doc(db, 'profiles', user.uid);
+  const [profile, setProfile] = useState(null), [busy, setBusy] = useState(false), [status, setStatus] = useState(''), [error, setError] = useState('');
+  useEffect(() => {
+    let current = true;
+    getDoc(ref).then((found) => current && setProfile(found.exists() ? found.data() : blank))
+      .catch(() => current && setError("Your saved resources and profile couldn't load. Refresh the page to try again."));
+    return () => { current = false; };
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- the dashboard is keyed by uid
+  }, []);
+  async function attempt(work, problem) {
+    setBusy(true); setStatus(''); setError('');
+    try { await work(); } catch { setError(problem); } finally { setBusy(false); }
+  }
+  const save = (next = profile) => attempt(async () => {
+    await setDoc(ref, {displayName: next.displayName.trim(), focus: next.focus.trim(), bookmarks: next.bookmarks, updatedAt: serverTimestamp()});
+    setProfile(next);
+    setStatus('Saved to your account.');
+  }, "Your changes couldn't be saved. Please try again.");
+  const clear = () => window.confirm('Clear your saved resources and dashboard profile? Your alerts and sign-in account will remain.') && attempt(async () => {
+    await deleteDoc(ref);
+    setProfile(blank);
+    setStatus('Dashboard data cleared.');
+  }, "Your dashboard data couldn't be cleared. Please try again.");
+  const toggle = (id) => save({...profile, bookmarks: profile.bookmarks.includes(id) ? profile.bookmarks.filter((x) => x !== id) : [...profile.bookmarks, id]});
+  return {profile, setProfile, busy, status, error, save, clear, toggle};
+}
 
+function DashboardAlerts() {
+  const {alerts, failed} = useActiveAlerts();
   return <section className="dashboard-panel" aria-labelledby="dashboard-alerts-title">
     <div className="dashboard-panel-heading">
       <div>
@@ -14,22 +45,15 @@ function DashboardAlerts({navigate}) {
       </div>
       <Siren size={21} aria-hidden="true"/>
     </div>
-    {error ? <p className="muted" role="status">{error}</p>
+    {failed && !alerts ? <p className="muted" role="status">Alerts couldn't load. Check your connection.</p>
       : !alerts ? <p className="muted" role="status">Loading alerts…</p>
-      : alerts.length === 0 ? <p className="dashboard-empty"><ShieldCheck size={20} aria-hidden="true"/> No active alerts right now.</p>
+      : alerts.length === 0 ? <p className="dashboard-empty"><ShieldCheck size={20} aria-hidden="true"/> No alerts are posted here right now.</p>
       : <ul className="dashboard-alert-list">
-        {alerts.slice(0, 3).map(alert => {
-          const href = '/alerts/' + alert.id;
-          return <li key={alert.id}><a href={href} onClick={event => {
-            event.preventDefault();
-            navigate(href);
-          }}>
-            <span><strong>{alert.childName}</strong><small><MapPin size={14} aria-hidden="true"/> {alert.lastSeenCity}, {alert.lastSeenState}</small></span>
-            <ArrowUpRight size={17} aria-hidden="true"/>
-          </a></li>;
-        })}
+        {alerts.slice(0, 3).map((alert) => <li key={alert.id}><Link to={'/alerts/' + alert.id}>
+          <span><strong>{alert.childName}</strong><small><MapPin size={14} aria-hidden="true"/> {alert.lastSeenCity}, {alert.lastSeenState}</small></span>
+        </Link></li>)}
       </ul>}
-    <a className="text-button" href="/alerts" onClick={event => { event.preventDefault(); navigate('/alerts'); }}>View all alerts <ArrowRight size={16}/></a>
+    <Link className="text-button" to="/alerts">View all alerts</Link>
   </section>;
 }
 
@@ -48,7 +72,7 @@ function DashboardResources({bookmarks, busy, toggle}) {
       {[...saved, ...others].map(([id, title, description, href]) => {
         const selected = bookmarks.includes(id);
         return <article className="dashboard-resource" key={id}>
-          <div><a href={href} target={href.startsWith('https:') ? '_blank' : undefined} rel="noreferrer">{title} <ArrowUpRight size={15}/></a><p>{description}</p></div>
+          <div>{href.startsWith('https:') ? <a href={href} target="_blank" rel="noreferrer">{title} <ArrowUpRight size={15} aria-hidden="true"/></a> : <Link to={href}>{title}</Link>}<p>{description}</p></div>
           <button type="button" className={'icon-button bookmark ' + (selected ? 'selected' : '')} aria-label={(selected ? 'Unsave ' : 'Save ') + title} aria-pressed={selected} disabled={busy} onClick={() => toggle(id)}>
             <Bookmark size={19} aria-hidden="true"/>
           </button>
@@ -58,7 +82,9 @@ function DashboardResources({bookmarks, busy, toggle}) {
   </section>;
 }
 
-export function MemberDashboard({user, profile, loaded, busy, saved, setProfile, save, toggle, clear, logout, navigate, adminTools}) {
+export function MemberDashboard({session}) {
+  const {user, isAdmin, logout} = session;
+  const {profile, setProfile, busy, status, error, save, clear, toggle} = useProfile(user);
   return <div className="wrap member-dashboard">
     <section className="dashboard-welcome" aria-labelledby="dashboard-title">
       <div>
@@ -66,21 +92,27 @@ export function MemberDashboard({user, profile, loaded, busy, saved, setProfile,
         <h1 id="dashboard-title">Hello, {user.displayName?.split(' ')[0] || 'there'}.</h1>
         <p>Manage your local alerts and keep official resources within reach.</p>
       </div>
-      <a className="button dashboard-primary" href="#alert-area"><Bell size={17} aria-hidden="true"/> Manage my alert area <ArrowRight size={17} aria-hidden="true"/></a>
+      <div className="dashboard-welcome-actions">
+        {isAdmin ? <>
+          <Link className="button dashboard-primary" to="/admin#post">Post an alert</Link>
+          <Link className="button dashboard-secondary" to="/admin">Site admin</Link>
+        </> : <Link className="button dashboard-primary" to="/dashboard#alert-area">Manage my alert area</Link>}
+      </div>
     </section>
+    {error && <p role="alert" className="alert">{error}</p>}
 
     <div className="dashboard-columns">
       <div className="dashboard-column">
-        <div id="alert-area" tabIndex={-1}><AlertArea key={user.uid} user={user}/></div>
-        <DashboardAlerts navigate={navigate}/>
+        <div id="alert-area" tabIndex={-1}><AlertArea user={user}/></div>
+        <DashboardAlerts/>
       </div>
       <div className="dashboard-column">
-        {loaded ? <DashboardResources bookmarks={profile.bookmarks} busy={busy} toggle={toggle}/>
-          : <p className="dashboard-panel muted" role="status">Loading your saved resources…</p>}
+        {profile ? <DashboardResources bookmarks={profile.bookmarks} busy={busy} toggle={toggle}/>
+          : !error && <p className="dashboard-panel muted" role="status">Loading your saved resources…</p>}
         <section className="dashboard-panel dashboard-newsletter" aria-labelledby="dashboard-newsletter-title">
           <Mail size={21} aria-hidden="true"/>
           <div><h2 id="dashboard-newsletter-title">Newsletter</h2><p>Choose whether to receive project updates by email.</p>
-            <a className="text-button" href="/newsletter" onClick={event => { event.preventDefault(); navigate('/newsletter'); }}>Manage newsletter <ArrowRight size={16}/></a>
+            <Link className="text-button" to="/newsletter">Manage newsletter</Link>
           </div>
         </section>
       </div>
@@ -94,25 +126,23 @@ export function MemberDashboard({user, profile, loaded, busy, saved, setProfile,
         </div>
         <p className="dashboard-email">{user.email}</p>
         <div className="dashboard-account-actions">
-          <a className="text-button" href="https://myaccount.google.com/security" target="_blank" rel="noreferrer">Manage Google security <ArrowUpRight size={15}/></a>
-          <button className="button outline small" disabled={busy} type="button" onClick={logout}><LogOut size={16}/> Sign out</button>
+          <a className="text-button" href="https://myaccount.google.com/security" target="_blank" rel="noreferrer">Manage Google security <ArrowUpRight size={15} aria-hidden="true"/></a>
+          <button className="button outline small" disabled={session.busy} type="button" onClick={logout}><LogOut size={16} aria-hidden="true"/> Sign out</button>
         </div>
       </div>
-      {loaded && <form className="profile-card" onSubmit={event => { event.preventDefault(); save(); }}>
+      {profile && <form className="profile-card" onSubmit={(event) => { event.preventDefault(); save(); }}>
         <h2>Your profile</h2>
         <label htmlFor="name">Display name</label>
-        <input id="name" autoComplete="name" maxLength={100} value={profile.displayName} onChange={event => setProfile({...profile, displayName:event.target.value})}/>
+        <input id="name" autoComplete="name" maxLength={100} value={profile.displayName} onChange={(event) => setProfile({...profile, displayName: event.target.value})}/>
         <label htmlFor="focus">What would you like to explore?</label>
-        <textarea id="focus" maxLength={240} rows={3} placeholder="A topic or goal you want to come back to…" value={profile.focus} onChange={event => setProfile({...profile, focus:event.target.value})}/>
+        <textarea id="focus" maxLength={240} rows={3} placeholder="A topic or goal you want to come back to…" value={profile.focus} onChange={(event) => setProfile({...profile, focus: event.target.value})}/>
         <p className="hint">Keep this general. Don’t enter case details, children’s information, passwords, or other sensitive data.</p>
         <div className="form-actions">
-          <button className="button" disabled={busy} type="submit">{busy ? 'Saving…' : 'Save profile'} <Check size={16}/></button>
-          <span role="status">{saved}</span>
+          <button className="button" disabled={busy} type="submit">{busy ? 'Saving…' : 'Save profile'}</button>
+          <span role="status">{status}</span>
         </div>
         <button className="text-button clear-data" disabled={busy} type="button" onClick={clear}>Clear my dashboard data</button>
       </form>}
     </section>
-
-    {adminTools && <section id="dashboard-admin" className="dashboard-administration" tabIndex={-1}>{adminTools}</section>}
   </div>;
 }

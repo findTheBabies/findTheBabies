@@ -17,7 +17,7 @@
   background: transparent;
   border: 1px solid color-mix(in srgb, currentColor 32%, transparent);
   border-radius: .35rem;
-  padding: .45rem .6rem;
+  padding: .6rem .7rem;
   max-width: 100%;
 }
 .newsletter-panel button, .newsletter-workspace > .newsletter-actions button {
@@ -25,8 +25,9 @@
   color: inherit;
   background: transparent;
   border: 1px solid currentColor;
-  border-radius: .35rem;
-  padding: .45rem .7rem;
+  border-radius: .5rem;
+  min-height: 44px;
+  padding: .5rem 1rem;
   width: fit-content;
 }
 .newsletter-actions { display: flex; flex-wrap: wrap; align-items: end; gap: .65rem; }
