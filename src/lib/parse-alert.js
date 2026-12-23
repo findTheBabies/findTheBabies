@@ -9,7 +9,9 @@ export const NCMEC_PHONE = '1-800-843-5678';
 const literal = (text) => text.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&');
 const STATE = `(?:${[...Object.keys(STATES), ...Object.values(STATES)].map(literal).join('|')})`;
 const CITY = "[A-Z][A-Za-z.'’-]*(?: [A-Z][A-Za-z.'’-]*){0,3}";
-const NAME = "[A-Z][A-Za-z'’-]+(?: (?:[A-Z]\\.|(?:de|la|los|del|van|von|bin|al)|[A-Z][A-Za-z.'’-]+)){1,4}";
+// A name stops at the end of a sentence and at the next label, as in "Name: Sample Child. Age: 5".
+const LABEL = '(?:Age|Aged|Date|DOB|Sex|Gender|Race|Hair|Eyes?|Height|Weight|Missing|Last|Case|City|State|Location|Clothing|Contact|Vehicle|Suspect|Description)\\b[^:\\n]{0,20}:';
+const NAME = `[A-Z][A-Za-z'’-]+(?: (?!${LABEL})(?:(?:[A-Z]|Jr|Sr|St)\\.|(?:de|la|los|del|van|von|bin|al)\\b|[A-Z][A-Za-z'’-]+)){1,4}`;
 const PHONE = '(?:\\+?1[-. ]?)?\\(?\\d{3}\\)?[-. ]?\\d{3}[-. ]\\d{4}';
 const AGENCY_WORD = 'Police|Sheriff|Department|Dept|Office|Bureau|Patrol|Investigation|Public Safety|Marshal|Constable|Troopers?';
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
@@ -62,6 +64,8 @@ export function parseOfficialAlert(input) {
     found.caseNumber = `NCMEC ${ncmec[1]}`;
     found.sourceName = 'NCMEC';
     found.sourceUrl = `https://www.missingkids.org/poster/NCMC/${ncmec[1]}/${ncmec[2] || 1}`;
+    // Children in one case share its number and have their own posters: 1, 2 and so on. Without a link we assume the first.
+    if (!ncmec[2]) found.guessedLink = true;
     found.contactPhone = NCMEC_PHONE;
   } else {
     if (agencyName) found.sourceName = agencyName;

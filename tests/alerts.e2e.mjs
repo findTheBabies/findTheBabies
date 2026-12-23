@@ -2,7 +2,7 @@
 import {expect} from '@playwright/test';
 import {addAlert, BASE, newEmail, PHONE, run, signIn} from './helpers.mjs';
 
-const stamp = String(Date.now()).slice(-6), near = `Near ${stamp}`, far = `Far ${stamp}`;
+const stamp = `${Date.now() % 1e6}${process.pid}`, near = `Near ${stamp}`, far = `Far ${stamp}`;
 const nearId = await addAlert({childName: near});
 await addAlert({childName: far, zip: '78701', city: 'Austin', state: 'TX'}); // posted later, so it's listed first until a zip is given
 
@@ -88,16 +88,33 @@ await Promise.all([
   }),
 
   run('links to a section work from any page, and every page has its own title', {}, async (page) => {
-    await page.goto(BASE + '/alerts');
-    await page.getByRole('navigation', {name: 'Main navigation'}).getByRole('link', {name: 'Resources'}).click();
-    await expect(page.getByRole('heading', {name: 'Official help and lists'})).toBeInViewport();
+    // On a weak signal the alerts arrive after the jump and push the section down.
+    await page.route(/runQuery/, async (route) => { await new Promise((done) => setTimeout(done, 400)); await route.continue(); });
+    await page.goto(BASE + '/help');
+    const section = page.getByRole('heading', {name: 'Official help and lists'}), card = page.locator('.alert-card').first();
+    // Playwright's own click scrolls a page with a sticky header first, and a person's click doesn't.
+    const menu = (name) => page.getByRole('navigation', {name: 'Main navigation'}).getByRole('link', {name}).evaluate((link) => link.click());
+    await menu('Resources');
     await expect(page).toHaveURL(/#resources$/);
-    await page.getByRole('navigation', {name: 'Main navigation'}).getByRole('link', {name: 'Get help'}).click();
+    await expect(card).toBeAttached();
+    const atSection = () => expect.poll(async () => (await section.boundingBox())?.y).toBeLessThan(200);
+    await atSection();
+
+    // Going back returns people to where they were, not to the section in the address.
+    await card.scrollIntoViewIfNeeded();
+    await card.click();
+    await expect(page).toHaveURL(/\/alerts\/.+/);
+    await page.goBack();
+    await expect(card).toBeInViewport();
+
+    await menu('Resources'); // on the page itself now, so this one glides
+    await atSection();
+    await menu('Get help');
     await expect(page.getByRole('heading', {name: 'Is a child missing?'})).toBeInViewport();
     await expect(page).toHaveTitle(/What to do if a child is missing/);
     expect(await page.evaluate(() => document.activeElement.id)).toBe('main');
     await page.goBack();
-    await expect(page.getByRole('heading', {name: 'Official help and lists'})).toBeInViewport();
+    await atSection();
     await page.goto(BASE + '/no-such-page');
     await expect(page.getByRole('heading', {name: "We can't find that page"})).toBeVisible();
   }),

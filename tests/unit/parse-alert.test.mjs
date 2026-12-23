@@ -25,7 +25,7 @@ Contact
 New York
 Texas`);
   assert.deepEqual(found, {
-    caseNumber: 'NCMEC 1234567', sourceName: 'NCMEC', sourceUrl: 'https://www.missingkids.org/poster/NCMC/1234567/1', contactPhone: '1-800-843-5678',
+    caseNumber: 'NCMEC 1234567', sourceName: 'NCMEC', sourceUrl: 'https://www.missingkids.org/poster/NCMC/1234567/1', guessedLink: true, contactPhone: '1-800-843-5678',
     childName: "Sample Q. O'Child-Smith", age: '14', alertType: 'missing', lastSeenDate: '2026-11-30', lastSeenCity: 'Fresno', lastSeenState: 'CA',
     description: "Female. Sample may travel to Palm Springs, CA. Investigating agency: Fresno County Sheriff's Office, 559-555-0134.",
   });
@@ -105,4 +105,14 @@ test('phone numbers read the same way however they were written', () => {
   assert.equal(tidyPhone('(559) 555-0134'), '559-555-0134');
   assert.equal(tidyPhone('+1 800 843 5678'), '1-800-843-5678');
   assert.equal(tidyPhone('911'), '911');
+});
+
+test('a name stops where the next detail starts', () => {
+  for (const text of ['Name: Sample Child. Age: 5. Height: 4 feet', 'Name: Sample Child Age: 5 Height: 4 feet', 'Name: Sample Child Date of Birth: 1/2/2021', 'Child: Sample Child\nAge: 5', 'Victim: Sample Child. She was last seen on Monday.']) {
+    assert.equal(parseOfficialAlert(text).childName, 'Sample Child', text);
+  }
+  for (const name of ['Sample Q. Child', 'Sample Child Jr.', 'Sample St. Child', 'Sample de la Child', "Sample O'Child-Smith"]) {
+    assert.equal(parseOfficialAlert(`Name: ${name}\nAge: 5`).childName, name);
+    assert.equal(parseOfficialAlert(`${name}, Age Now: 5, Missing: 12/02/2026. Missing From Austin, TX.`).childName, name);
+  }
 });

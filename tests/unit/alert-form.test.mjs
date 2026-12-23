@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {alertFields, checkForm, emptyForm, formFromAlert} from '../../src/lib/alert-form.js';
+import {alertFields, checkForm, emptyForm, fillForm, formFromAlert, sameChild} from '../../src/lib/alert-form.js';
 import {seenFull} from '../../src/lib/time.js';
 
 const now = new Date('2026-12-10T18:00:00Z');
@@ -47,4 +47,45 @@ test('saving and reopening an alert for editing keeps every detail', () => {
   const undated = stored({...good, lastSeenTime: '', timeZone: 'America/Chicago'});
   assert.ok(!('timeZone' in undated), 'no time means no time zone is stored');
   assert.deepEqual(formFromAlert(undated), {...good, childName: 'Sample Child', lastSeenTime: '', timeZone: ''});
+});
+
+const poster = (n) => `https://www.missingkids.org/poster/NCMC/1234567/${n}`;
+const first = {
+  ...emptyForm, childName: 'Sample Child One', age: '9', alertType: 'amber', description: 'Purple coat.', photoUrl: 'https://example.gov/one.jpg', lastSeenDate: '2026-12-01', lastSeenTime: '21:15',
+  timeZone: 'America/Denver', lastSeenCity: 'Boise', lastSeenState: 'ID', lastSeenZip: '83705', sourceName: 'NCMEC', caseNumber: 'NCMEC 1234567', sourceUrl: poster(1), contactPhone: '1-800-843-5678', radiusMiles: 100, days: 7,
+};
+
+test('knows whether pasted text is about the child already in the form', () => {
+  assert.equal(sameChild(first, {childName: 'SAMPLE CHILD ONE', caseNumber: '26-1'}, true), true, 'same name, another agency');
+  assert.equal(sameChild(first, {childName: 'Sample Child Two', caseNumber: 'NCMEC 1234567'}, true), false, 'a brother or sister in the same case');
+  assert.equal(sameChild(first, {caseNumber: 'NCMEC 1234567', sourceUrl: poster(1), guessedLink: true, age: '9'}, true), true);
+  assert.equal(sameChild(first, {sourceName: 'Boise Police Department', contactPhone: '208-555-0134'}, true), true, 'nothing about a child');
+  assert.equal(sameChild(emptyForm, {childName: 'Sample Child One', caseNumber: 'NCMEC 1234567'}), true, 'an empty form');
+  assert.equal(sameChild({...emptyForm, childName: 'Sample Child One'}, {age: '9', caseNumber: '26-1'}), true, 'a name typed by hand, then the first paste');
+  // Only the admin can tell.
+  assert.equal(sameChild(first, {age: '4', description: 'Red shirt.'}, true), undefined);
+  assert.equal(sameChild(first, {caseNumber: 'NCMEC 7654321'}, true), undefined);
+  assert.equal(sameChild(first, {caseNumber: 'NCMEC 1234567', sourceUrl: poster(2)}, true), undefined, 'a link to the other child in the case');
+});
+
+test("another child's alert keeps nothing about the first child", () => {
+  const other = fillForm(first, {childName: 'Sample Child Two', caseNumber: 'NCMEC 7654321', alertType: 'missing'}, false);
+  assert.deepEqual(other.form, {...emptyForm, childName: 'Sample Child Two', caseNumber: 'NCMEC 7654321', radiusMiles: 100, days: 7});
+  assert.deepEqual([other.names, other.needsLink], [['childName', 'caseNumber'], false]);
+  // Children in one case have their own posters, so the second child's link is never a guess.
+  const sibling = {childName: 'Sample Child Two', caseNumber: 'NCMEC 1234567', sourceUrl: poster(1), guessedLink: true};
+  assert.deepEqual([fillForm(first, sibling, false).form.sourceUrl, fillForm(first, sibling, false).needsLink], ['', true]);
+  const linked = fillForm(first, {...sibling, sourceUrl: poster(2), guessedLink: undefined}, false);
+  assert.deepEqual([linked.form.sourceUrl, linked.form.photoUrl, linked.needsLink], [poster(2), '', false]);
+  assert.ok(!('guessedLink' in linked.form));
+});
+
+test('more text about the same child adds to the form', () => {
+  const second = {...first, sourceUrl: poster(2)};
+  const again = fillForm(second, {caseNumber: 'NCMEC 1234567', sourceUrl: poster(1), guessedLink: true, alertType: 'missing', age: '10'}, true);
+  assert.deepEqual(again.form, {...second, age: '10'}, 'a guess never replaces the real link, and an AMBER Alert stays one');
+  assert.deepEqual(again.names, ['age', 'caseNumber']);
+  const moved = fillForm(first, {lastSeenDate: '2026-12-02', lastSeenCity: 'Meridian', lastSeenState: 'ID', alertType: 'endangered'}, true).form;
+  assert.deepEqual([moved.description, moved.lastSeenTime, moved.lastSeenZip, moved.timeZone, moved.alertType], ['Purple coat.', '', '', '', 'endangered']);
+  assert.equal(fillForm(first, {lastSeenZip: '83705', alertType: 'missing'}, true).form.timeZone, 'America/Denver', 'the same zip keeps its clock');
 });
