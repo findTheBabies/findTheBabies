@@ -21,6 +21,7 @@ try {
   await page.getByRole('button', {name: 'Start alerts'}).click();
   await page.getByRole('status').filter({hasText: 'within 50 miles of 62701'}).waitFor();
   await page.reload();
+  await expect(page.getByText('50 miles around 62701', {exact: true})).toBeVisible();
   await expect(page.getByLabel('Zip code')).toHaveValue('62701');
   await expect(page.getByLabel('Watch within')).toHaveValue('50');
   await page.setViewportSize({width: 375, height: 812});
@@ -28,5 +29,6 @@ try {
   page.once('dialog', (d) => d.accept());
   await page.getByRole('button', {name: 'Stop alerts'}).click();
   await page.getByRole('status').filter({hasText: 'Alerts stopped'}).waitFor();
+  await expect(page.getByText('Local alerts are off.', {exact: true})).toBeVisible();
   console.log('PASS: sign-in, zip validation, save alert area, reload persistence, mobile layout, stop alerts.');
 } finally { await browser.close(); }
