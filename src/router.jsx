@@ -28,18 +28,19 @@ function stayAt(scroll) {
 function showSection(id, samePage) {
   // Glide within a page, so people see where they went. Smooth scrolling is never on for the whole site,
   // because it gets in the way of returning people to their place.
-  if (samePage && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    document.getElementById(id)?.scrollIntoView({behavior: 'smooth'});
-    return undefined;
-  }
+  const glide = samePage && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   let focused = false;
-  return stayAt(() => {
+  const show = () => {
     const section = document.getElementById(id);
     if (!section) return; // still loading
-    section.scrollIntoView({behavior: 'instant'});
+    section.scrollIntoView({behavior: glide ? 'smooth' : 'instant'});
+    // Keyboard and screen reader users go on from the section, not from the link they used.
     if (!focused && section.hasAttribute('tabindex')) section.focus({preventScroll: true});
     focused = true;
-  });
+  };
+  if (!glide) return stayAt(show);
+  show();
+  return undefined;
 }
 
 // Where someone is on this page, for when they come back to it. Left alone, browsers return to that spot before

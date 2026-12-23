@@ -109,6 +109,7 @@ await Promise.all([
 
     await menu('Resources'); // on the page itself now, so this one glides
     await atSection();
+    await expect(page.locator('#resources')).toBeFocused(); // the keyboard comes along
     await menu('Get help');
     await expect(page.getByRole('heading', {name: 'Is a child missing?'})).toBeInViewport();
     await expect(page).toHaveTitle(/What to do if a child is missing/);

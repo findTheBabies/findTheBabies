@@ -17,6 +17,7 @@ await run('dashboard menu, profile, saved resources, clear data and sign out', {
   await menu.click();
   await drawer.getByRole('link', {name: 'Account settings'}).click();
   await expect(drawer).toBeHidden();
+  await expect(page.locator('#dashboard-account')).toBeFocused(); // not left behind on the menu button
   await expect(page).toHaveURL(/#dashboard-account$/);
   await expect.poll(() => page.evaluate(() => Math.round(document.querySelector('.site-header').getBoundingClientRect().top))).toBe(0);
 
