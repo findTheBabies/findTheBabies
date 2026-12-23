@@ -6,7 +6,8 @@ import {STATES, stateCode} from './states.js';
 // admin fills it in. A person still checks every detail before it is published.
 
 export const NCMEC_PHONE = '1-800-843-5678';
-const STATE = `(?:${Object.keys(STATES).join('|')}|${Object.values(STATES).map((name) => name.replace(/\./g, '\\.')).join('|')})`;
+const literal = (text) => text.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&');
+const STATE = `(?:${[...Object.keys(STATES), ...Object.values(STATES)].map(literal).join('|')})`;
 const CITY = "[A-Z][A-Za-z.'’-]*(?: [A-Z][A-Za-z.'’-]*){0,3}";
 const NAME = "[A-Z][A-Za-z'’-]+(?: (?:[A-Z]\\.|(?:de|la|los|del|van|von|bin|al)|[A-Z][A-Za-z.'’-]+)){1,4}";
 const PHONE = '(?:\\+?1[-. ]?)?\\(?\\d{3}\\)?[-. ]?\\d{3}[-. ]\\d{4}';

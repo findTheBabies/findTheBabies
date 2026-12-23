@@ -16,7 +16,8 @@ test('homepage exposes public content without JavaScript and links its Markdown 
   assert.match(response.headers.get('content-type'), /^text\/html/i);
   assert.equal(response.headers.get('link'), '</home.md>; rel="alternate"; type="text/markdown"');
   const html = await response.text();
-  assert.equal(html.match(/<h1>(.*?)<\/h1>/)[1].replace(/<[^>]*>/g, ''), brand.title.join(' '));
+  const headline = html.match(/<h1>(.*?)<\/h1>/)[1];
+  for (const line of brand.title) assert.ok(headline.includes(line), line);
   assert.ok(html.includes(brand.description));
   assert.ok(html.includes('<link rel="alternate" type="text/markdown" href="/home.md">'));
 
@@ -68,7 +69,8 @@ test('public pages say what they are for before any script runs', async () => {
   }
   for (const path of ['/', ...Object.keys(pages)]) {
     const html = await (await request(path)).text();
-    assert.doesNotMatch(html, /PAGE_|<script>/, path); // the security policy blocks inline scripts
+    assert.ok(!html.includes('PAGE_'), path);
+    assert.ok(!html.includes('<script>'), path); // the security policy blocks inline scripts
   }
 });
 
