@@ -1,0 +1,166 @@
+:root {
+  --site-nav-height: 72px;
+  scroll-padding-top: calc(var(--site-nav-height) + 16px);
+}
+
+.site-header {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  background: var(--white);
+}
+
+.site-nav {
+  min-height: var(--site-nav-height);
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 20px;
+}
+
+.site-brand-group {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 14px;
+}
+
+.site-menu-trigger { flex: 0 0 auto; }
+
+.site-nav-links {
+  display: flex;
+  position: static;
+  gap: 28px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.site-nav-links [aria-current="page"] {
+  text-decoration: underline;
+  text-underline-offset: .35em;
+}
+
+.site-nav-account { justify-self: end; }
+
+.site-drawer {
+  position: fixed;
+  inset: 0 auto 0 0;
+  margin: 0;
+  padding: 0;
+  width: min(340px, 90vw);
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  border: 0;
+  background: var(--white);
+  color: var(--ink);
+  box-shadow: 12px 0 44px rgb(26 36 57 / 20%);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.site-drawer[open] { animation: open-site-drawer 180ms ease-out; }
+.site-drawer::backdrop { background: rgb(18 28 47 / 44%); }
+html:has(.site-drawer[open]) { overflow: hidden; }
+
+@keyframes open-site-drawer {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(0); }
+}
+
+.site-drawer-content { min-height: 100%; padding: 24px; }
+.site-drawer-heading { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+.site-drawer-heading h2 { margin: 0; font-size: 24px; }
+.site-drawer-links {
+  display: grid;
+  position: static;
+  justify-content: stretch;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.site-drawer-links + .site-drawer-links { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
+.site-drawer-links a { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 8px; }
+.site-drawer-links a:hover, .site-drawer-links [aria-current="page"] { background: var(--soft); text-decoration: none; }
+.site-drawer-sections { margin-left: 12px; padding-left: 8px; border-left: 1px solid var(--line); }
+.site-drawer-sign-in { margin-top: 22px; }
+
+.member-dashboard { max-width: 1120px; padding-block: 36px 60px; }
+
+.dashboard-welcome {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 24px;
+  padding: clamp(24px, 5vw, 44px);
+  margin-bottom: 24px;
+  border-radius: 16px;
+  color: white;
+  background: linear-gradient(112deg, #21375e, #344e7b);
+}
+
+.dashboard-welcome h1 { color: inherit; font-size: clamp(32px, 5vw, 52px); margin: 5px 0 10px; overflow-wrap: anywhere; }
+.dashboard-welcome p { max-width: 48ch; margin: 0; color: #e5ebf4; }
+.dashboard-welcome .dashboard-label { font-size: 13px; font-weight: 700; color: #f5d9a2; }
+.dashboard-welcome .dashboard-primary { background: #f5d9a2; color: #253954; flex-shrink: 0; }
+.dashboard-welcome .dashboard-primary:focus-visible { outline-color: #fff; }
+
+.dashboard-columns, .dashboard-account { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 22px; align-items: start; }
+.dashboard-column { display: grid; gap: 22px; min-width: 0; }
+.dashboard-account { margin-top: 24px; }
+.dashboard-administration { margin-top: 24px; }
+.dashboard-panel, .member-dashboard .profile-card {
+  min-width: 0;
+  margin: 0;
+  padding: clamp(18px, 3vw, 26px);
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: var(--white);
+}
+
+.dashboard-panel h2, .member-dashboard .profile-card h2 { margin: 0 0 7px; font-size: 23px; }
+.dashboard-panel p { margin: 0; }
+.dashboard-panel-heading { display: flex; justify-content: space-between; gap: 14px; margin-bottom: 16px; }
+.dashboard-panel-heading > svg, .dashboard-newsletter > svg { flex: 0 0 auto; margin-top: 3px; }
+.dashboard-panel-heading p, .dashboard-newsletter p { font-size: 14px; color: var(--muted); }
+.dashboard-newsletter { display: flex; align-items: start; gap: 14px; }
+.dashboard-newsletter .text-button { margin-top: 12px; }
+.dashboard-empty, .dashboard-area-summary { display: flex; align-items: center; gap: 8px; padding: 12px; border-radius: 8px; background: var(--soft); }
+.dashboard-empty svg, .dashboard-area-summary svg { flex-shrink: 0; }
+.dashboard-area-summary { margin: 14px 0; font-size: 14px; }
+.dashboard-panel > .text-button { margin-top: 15px; }
+.dashboard-alert-list { margin: 0; padding: 0; list-style: none; }
+.dashboard-alert-list a, .dashboard-resource { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding-block: 11px; border-top: 1px solid var(--line); }
+.dashboard-alert-list small { display: flex; align-items: center; gap: 5px; margin-top: 4px; color: var(--muted); }
+.dashboard-resource a { display: inline-flex; align-items: center; gap: 5px; font-weight: 700; }
+.dashboard-resource p { margin-top: 3px; font-size: 13px; color: var(--muted); }
+.dashboard-resource button { flex: 0 0 auto; }
+.dashboard-email { overflow-wrap: anywhere; }
+.dashboard-account-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; margin-top: 16px; }
+.member-dashboard .area-row > div { min-width: 0; }
+.member-dashboard .alert-area label { overflow-wrap: anywhere; }
+
+@media (max-width: 820px) {
+  .site-nav { grid-template-columns: minmax(0, 1fr) auto; gap: 12px; }
+  .site-nav-links { display: none; }
+}
+
+@media (max-width: 700px) {
+  :root { --site-nav-height: 64px; }
+  .site-brand-group { gap: 8px; }
+  .site-nav .wordmark { font-size: 15px; gap: 6px; }
+  .site-nav .brand-mark { display: none; }
+  .site-nav-account .button { gap: 5px; padding-inline: 10px; min-height: 42px; white-space: nowrap; font-size: 12px; }
+  .site-nav-account .button svg { display: none; }
+  .dashboard-columns, .dashboard-account { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .dashboard-column { gap: 16px; }
+  .member-dashboard { padding-top: 20px; }
+  .dashboard-welcome { align-items: start; flex-direction: column; margin-bottom: 16px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .site-drawer[open] { animation: none; }
+}

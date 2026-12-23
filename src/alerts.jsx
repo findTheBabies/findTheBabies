@@ -182,11 +182,22 @@ const PUSH_ERRORS = {
 
 export function AlertArea({user}) {
   const blank = {zip: '', radiusMiles: 25, push: false, email: true, tokens: []};
-  const [sub, setSub] = useState(null), [exists, setExists] = useState(false), [busy, setBusy] = useState(false), [msg, setMsg] = useState(''), [err, setErr] = useState('');
+  const [sub, setSub] = useState(null), [savedArea, setSavedArea] = useState(undefined), [busy, setBusy] = useState(false), [msg, setMsg] = useState(''), [err, setErr] = useState('');
+  const exists = Boolean(savedArea);
   const ref = doc(db, 'subscriptions', user.uid);
   useEffect(() => {
-    getDoc(ref).then((s) => { setExists(s.exists()); setSub(s.exists() ? {...blank, ...s.data()} : blank); })
-      .catch(() => { setSub(blank); setErr('Your alert area could not load. Please refresh.'); });
+    let current = true;
+    getDoc(ref).then(snapshot => {
+      if (!current) return;
+      const area = snapshot.exists() ? {...blank, ...snapshot.data()} : null;
+      setSavedArea(area);
+      setSub(area || blank);
+    }).catch(() => {
+      if (!current) return;
+      setSub(blank);
+      setErr('Your alert area could not load. Please refresh.');
+    });
+    return () => { current = false; };
   }, [user.uid]);
   async function save(e) {
     e.preventDefault(); setMsg(''); setErr('');
@@ -201,7 +212,7 @@ export function AlertArea({user}) {
       }
       const next = {zip: sub.zip, radiusMiles: Number(sub.radiusMiles), push: sub.push, email: sub.email, tokens: sub.push ? tokens : []};
       await setDoc(ref, {...next, updatedAt: serverTimestamp()});
-      setSub(next); setExists(true);
+      setSub(next); setSavedArea(next);
       setMsg(`You're on watch within ${next.radiusMiles} miles of ${next.zip}.`);
     } catch { setErr('Your alert area could not be saved. Please try again.'); }
     setBusy(false);
@@ -209,7 +220,7 @@ export function AlertArea({user}) {
   async function stop() {
     if (!window.confirm('Stop all missing-child alerts for this account?')) return;
     setBusy(true); setMsg(''); setErr('');
-    try { await deleteDoc(ref); setSub(blank); setExists(false); setMsg('Alerts stopped. You can turn them back on anytime.'); }
+    try { await deleteDoc(ref); setSub(blank); setSavedArea(null); setMsg('Alerts stopped. You can turn them back on anytime.'); }
     catch { setErr('Could not stop alerts. Please try again.'); }
     setBusy(false);
   }
@@ -217,6 +228,12 @@ export function AlertArea({user}) {
   return <form className="profile-card alert-area" onSubmit={save}>
     <h2><BellRing size={22}/> My alert area</h2>
     <p className="muted">When law enforcement or NCMEC issues an alert near you, we'll let you know right away.</p>
+    {savedArea !== undefined && <p className="dashboard-area-summary">
+      <MapPin size={17} aria-hidden="true"/>
+      {savedArea
+        ? <span><strong>{savedArea.radiusMiles} miles around {savedArea.zip}</strong> · {savedArea.email && savedArea.push ? 'Email and device notifications' : savedArea.email ? 'Email alerts' : 'Device notifications'}</span>
+        : <span>Local alerts are off.</span>}
+    </p>}
     <div className="area-row">
       <div><label htmlFor="zip">Zip code</label><input id="zip" inputMode="numeric" autoComplete="postal-code" maxLength={5} value={sub.zip} onChange={(e) => setSub({...sub, zip: e.target.value.replace(/\D/g, '')})}/></div>
       <div><label htmlFor="radius">Watch within</label><select id="radius" value={sub.radiusMiles} onChange={(e) => setSub({...sub, radiusMiles: Number(e.target.value)})}>{[10, 25, 50, 100].map((m) => <option key={m} value={m}>{m} miles</option>)}</select></div>
