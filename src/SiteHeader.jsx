@@ -1,64 +1,55 @@
 import React, {useRef, useState} from 'react';
-import {ArrowUpRight, Bell, Bookmark, CircleHelp, Home, LayoutDashboard, Mail, Menu, ShieldCheck, Siren, UserRound, X} from 'lucide-react';
+import {Bell, Bookmark, CircleHelp, Home, LayoutDashboard, LifeBuoy, Mail, Menu, ShieldCheck, Siren, Sparkles, UserRound, X} from 'lucide-react';
 import {brand} from './firebase';
+import {Link} from './router';
 
-export function SiteHeader({mark, path, user, ready, busy, login, navigate, isAdmin}) {
+export const Mark = () => <span className="brand-mark"><Sparkles size={21} aria-hidden="true"/></span>;
+
+export function SiteHeader({path, session}) {
+  const {user, ready, busy, login, isAdmin} = session;
   const drawer = useRef(null);
   const [open, setOpen] = useState(false);
-  const dashboardSections = path === '/dashboard' && user;
 
   function openMenu() {
     drawer.current.showModal();
     setOpen(true);
   }
 
-  function visit(href) {
-    return (event) => {
-      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-      if (drawer.current.open) drawer.current.close();
-      if (href.includes('#')) return;
-      event.preventDefault();
-      navigate(href);
-    };
-  }
-
-  const primary = user
-    ? <a className="button small" href="/dashboard" onClick={visit('/dashboard')}>My dashboard <ArrowUpRight size={16}/></a>
-    : <button className="button small" disabled={!ready || busy} onClick={() => login()}>{ready ? 'Sign in' : 'Loading…'} <ArrowUpRight size={16}/></button>;
-
   const links = [
     ['/', 'Home', Home],
     ['/alerts', 'Active alerts', Siren],
+    ['/help', 'Get help', LifeBuoy],
     ['/newsletter', 'Newsletter', Mail],
     ['/#about', 'About FindTheBabies', CircleHelp],
-    ['/#resources', 'Public resources', Bookmark],
+    ['/#resources', 'Official help and lists', Bookmark],
   ];
   const accountLinks = [
-    ['#alert-area', 'My alert area', Bell],
-    ['#dashboard-resources', 'My resources', Bookmark],
-    ['#dashboard-account', 'Account settings', UserRound],
-    ...(isAdmin ? [['#dashboard-admin', 'Site administration', ShieldCheck]] : []),
+    ['/dashboard', 'Dashboard', LayoutDashboard],
+    ['/dashboard#alert-area', 'My alert area', Bell],
+    ['/dashboard#dashboard-resources', 'My resources', Bookmark],
+    ['/dashboard#dashboard-account', 'Account settings', UserRound],
+    ...(isAdmin ? [['/admin', 'Site administration', ShieldCheck]] : []),
   ];
-
-  function menuLink([href, label, Icon]) {
-    return <a key={href} href={href} onClick={visit(href)} aria-current={path === href ? 'page' : undefined}>
-      <Icon size={19} aria-hidden="true"/> {label}
-    </a>;
-  }
+  const menuLink = ([to, label, Icon]) => <Link key={to} to={to} onClick={() => drawer.current.close()} aria-current={path === to ? 'page' : undefined}>
+    <Icon size={19} aria-hidden="true"/> {label}
+  </Link>;
 
   return <header className="site-header">
     <div className="site-nav wrap">
       <div className="site-brand-group">
         <button className="icon-button site-menu-trigger" type="button" aria-label="Open menu" aria-controls="site-menu" aria-expanded={open} onClick={openMenu}>
-          <Menu size={22} aria-hidden="true"/>
+          <Menu size={24} aria-hidden="true"/>
         </button>
-        <a className="wordmark" href="/" onClick={visit('/')}>{mark}{brand.name}</a>
+        <Link className="wordmark" to="/"><Mark/>{brand.name}</Link>
       </div>
       <nav className="site-nav-links" aria-label="Main navigation">
-        <a href="/alerts" onClick={visit('/alerts')} aria-current={path === '/alerts' ? 'page' : undefined}>Alerts</a>
-        <a href="/#resources">Resources</a>
+        <Link to="/alerts" aria-current={path === '/alerts' ? 'page' : undefined}>Alerts</Link>
+        <Link to="/help" aria-current={path === '/help' ? 'page' : undefined}>Get help</Link>
+        <Link to="/#resources">Resources</Link>
       </nav>
-      <div className="site-nav-account">{primary}</div>
+      <div className="site-nav-account">{user
+        ? <Link className="button small" to="/dashboard">My dashboard</Link>
+        : <button className="button small" disabled={!ready || busy} onClick={() => login()}>{busy ? 'Waiting…' : 'Sign in'}</button>}</div>
     </div>
     <dialog ref={drawer} id="site-menu" className="site-drawer" aria-labelledby="site-menu-title" onClose={() => setOpen(false)} onClick={(event) => {
       if (event.target === event.currentTarget) event.currentTarget.close();
@@ -66,14 +57,11 @@ export function SiteHeader({mark, path, user, ready, busy, login, navigate, isAd
       <div className="site-drawer-content">
         <div className="site-drawer-heading">
           <h2 id="site-menu-title">Menu</h2>
-          <button className="icon-button" type="button" aria-label="Close menu" onClick={() => drawer.current.close()} autoFocus><X size={22} aria-hidden="true"/></button>
+          <button className="icon-button" type="button" aria-label="Close menu" onClick={() => drawer.current.close()} autoFocus><X size={24} aria-hidden="true"/></button>
         </div>
-        {user && <nav className="site-drawer-links" aria-label="Dashboard navigation">
-          {menuLink(['/dashboard', 'Dashboard', LayoutDashboard])}
-          {dashboardSections && <div className="site-drawer-sections">{accountLinks.map(menuLink)}</div>}
-        </nav>}
+        {user && <nav className="site-drawer-links" aria-label="Dashboard navigation">{accountLinks.map(menuLink)}</nav>}
         <nav className="site-drawer-links" aria-label="Site navigation">{links.map(menuLink)}</nav>
-        {!user && ready && <button className="button site-drawer-sign-in" disabled={busy} onClick={() => { drawer.current.close(); login(); }}>Sign in with Google <ArrowUpRight size={16}/></button>}
+        {!user && ready && <button className="button site-drawer-sign-in" disabled={busy} onClick={() => { drawer.current.close(); login(); }}>Sign in with Google</button>}
       </div>
     </dialog>
   </header>;

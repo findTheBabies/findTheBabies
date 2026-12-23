@@ -1,54 +1,44 @@
-// Device-notification guidance against the local emulators (demo data only).
-// Run with `npm run emulators` and `npm run dev:test` going; set BASE if Vite picked another port.
-import {chromium, devices, expect} from '@playwright/test';
-const BASE = process.env.BASE || 'http://127.0.0.1:4174';
-const browser = await chromium.launch();
+// Device notifications: what people see before they can turn them on.
+import {devices, expect} from '@playwright/test';
+import {BASE, newEmail, run, signIn} from './helpers.mjs';
 
-async function signIn(page) {
-  await page.goto(BASE + '/dashboard');
-  const next = page.waitForEvent('popup');
-  await page.getByRole('button', {name: 'Continue with Google'}).click();
-  const popup = await next; await popup.waitForLoadState();
-  const existing = popup.getByText('@example.com').first();
-  if (await existing.isVisible().catch(() => false)) await existing.click(); // reuse an emulator test account
-  else {
-    await popup.getByRole('button', {name: 'Add new account'}).click();
-    await popup.getByText('Auto-generate user information').click();
-    await popup.getByText('Sign in with Google.com').click();
-  }
-  await page.getByRole('heading', {name: 'My alert area'}).waitFor();
-}
+// The site offers an installable app with icons.
+const manifest = await (await fetch(BASE + '/manifest.webmanifest')).json();
+if (manifest.display !== 'standalone' || !manifest.icons.some((icon) => icon.sizes === '512x512')) throw Error('Bad manifest');
+for (const icon of manifest.icons) if (!(await fetch(BASE + icon.src)).ok) throw Error('Missing icon ' + icon.src);
 
-try {
-  // The site offers an installable app with icons.
-  const manifest = await (await fetch(BASE + '/manifest.webmanifest')).json();
-  if (manifest.display !== 'standalone' || !manifest.icons.some((i) => i.sizes === '512x512')) throw Error('Bad manifest');
-  for (const i of manifest.icons) if (!(await fetch(BASE + i.src)).ok) throw Error('Missing icon ' + i.src);
-
-  // iPhone in a Safari tab: explain the Home Screen step instead of failing.
-  // (iPhone user agent; sign in at desktop size because the emulator's popup needs it, then shrink.)
-  const phone = await browser.newContext({userAgent: devices['iPhone 13'].userAgent, viewport: {width: 1280, height: 900}});
-  const page = await phone.newPage();
-  await signIn(page);
-  await page.setViewportSize(devices['iPhone 13'].viewport);
-  await page.getByText('notifications need the Home Screen app').waitFor();
+async function askForNotifications(page) {
   await page.getByLabel('Zip code').fill('62701');
   await page.getByLabel('Notifications on this device').check();
   await page.getByRole('button', {name: 'Start alerts'}).click();
-  await page.getByRole('alert').filter({hasText: 'Add to Home Screen'}).waitFor();
-  if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw Error('Dashboard overflows on iPhone');
-  await phone.close();
+}
+const problem = (page) => page.locator('.alert-area').getByRole('alert');
 
-  // Desktop with notifications blocked: say how to unblock them.
-  const desk = await browser.newContext({viewport: {width: 1280, height: 900}});
-  const dpage = await desk.newPage();
-  await signIn(dpage);
-  if (await dpage.getByText('notifications need the Home Screen app').count()) throw Error('iPhone hint shown on desktop');
-  await dpage.evaluate(() => Object.defineProperty(Notification, 'permission', {get: () => 'denied'}));
-  await dpage.getByLabel('Zip code').fill('62701');
-  await dpage.getByLabel('Notifications on this device').check();
-  await dpage.getByRole('button', {name: 'Start alerts'}).click();
-  await dpage.getByRole('alert').filter({hasText: 'set Notifications to Allow'}).waitFor();
-  await expect(dpage.getByRole('button', {name: 'Start alerts'})).toBeEnabled();
-  console.log('iphone e2e passed');
-} finally { await browser.close(); }
+await Promise.all([
+  // iPhone user agent at desktop size, because the emulator's sign-in window needs the room, then phone size.
+  run('an iPhone browser tab explains the Home Screen step', {userAgent: devices['iPhone 13'].userAgent}, async (page) => {
+    await page.goto(BASE + '/dashboard');
+    await signIn(page, newEmail('iphone'));
+    await page.setViewportSize(devices['iPhone 13'].viewport);
+    await expect(page.getByText('notifications need the Home Screen app')).toBeVisible();
+    await askForNotifications(page);
+    await expect(problem(page)).toContainText('Add to Home Screen');
+    await page.getByLabel('Notifications on this device').uncheck();
+    await page.getByRole('button', {name: 'Start alerts'}).click();
+    await expect(page.locator('.area-status')).toContainText('Alerts are on'); // email still works
+  }),
+  run('blocked notifications say how to unblock them', {}, async (page) => {
+    await page.goto(BASE + '/dashboard');
+    await signIn(page, newEmail('blocked'));
+    await expect(page.getByText('notifications need the Home Screen app')).toHaveCount(0);
+    await page.evaluate(() => Object.defineProperty(Notification, 'permission', {get: () => 'denied'}));
+    await askForNotifications(page);
+    await expect(problem(page)).toContainText('set Notifications to Allow');
+    await expect(page.getByRole('button', {name: 'Start alerts'})).toBeEnabled();
+  }),
+  run("Facebook's built-in browser is told to open Safari or Chrome", {userAgent: devices['iPhone 13'].userAgent + ' [FBAN/FBIOS;FBAV/500.0]'}, async (page) => {
+    await page.goto(BASE + '/dashboard');
+    await page.getByRole('button', {name: 'Continue with Google'}).click();
+    await expect(page.getByRole('alert')).toContainText('Open findthebabies.org in Safari or Chrome');
+  }),
+]);

@@ -28,7 +28,7 @@ async function call<T>(region: string, name: string, request: Record<string, unk
 function errorMessage(error: unknown) {
   const value = error as { code?: string; message?: string } | null;
   if (value?.code && value.message && /functions\/(permission-denied|failed-precondition|invalid-argument|unauthenticated)$/.test(value.code)) {
-    return value.message;
+    return value.message.replace(/ \[\d+\]$/, ''); // the SDK adds the HTTP status
   }
   return 'Could not connect to the newsletter. Please try again.';
 }

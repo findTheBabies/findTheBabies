@@ -9,7 +9,7 @@
 // URL and a case number. When an alert is no longer active, the photo and
 // description must be cleared so a found child's details stop circulating.
 // subscriptions/{uid}: a member's alert area (zip + radius) and channels, private.
-// alertStats/{id} and mail/{id} are written only by Cloud Functions (Admin SDK).
+// alertStats/{id}, mail/{id} and testSends/{uid} are written only by Cloud Functions (Admin SDK).
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -55,7 +55,11 @@ service cloud.firestore {
         'lastSeenZip', 'lastSeenAt', 'photoUrl', 'sourceName', 'sourceUrl', 'caseNumber',
         'contactPhone', 'alertType', 'status', 'radiusMiles', 'createdBy', 'createdAt',
         'updatedAt', 'expiresAt'];
-      return data.keys().hasAll(fields) && data.keys().hasOnly(fields)
+      return data.keys().hasAll(fields) && data.keys().hasOnly(fields.concat(['timeZone']))
+        // Set only when the time last seen is known. Keep in step with src/lib/time.js.
+        && (!('timeZone' in data) || data.timeZone in ['America/New_York', 'America/Chicago', 'America/Denver',
+          'America/Phoenix', 'America/Los_Angeles', 'America/Anchorage', 'Pacific/Honolulu',
+          'America/Puerto_Rico', 'Pacific/Guam', 'Pacific/Pago_Pago'])
         && data.childName is string && data.childName.size() > 0 && data.childName.size() <= 100
         && data.age is int && data.age >= 0 && data.age <= 20
         && data.description is string && data.description.size() <= 1000

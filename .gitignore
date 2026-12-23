@@ -9,3 +9,4 @@ screenshots/
 .env
 .env.*
 functions/node_modules/
+.prerender/

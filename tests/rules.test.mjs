@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { after, before, beforeEach, test } from 'node:test';
 import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebase/rules-unit-testing';
 import { collection, deleteDoc, deleteField, doc, getDoc, getDocs, query, serverTimestamp, setDoc, Timestamp, updateDoc, where } from 'firebase/firestore';
+import { TIME_ZONES } from '../src/lib/time.js';
 
 // This test suite refuses to connect to a live database.
 if (!/^127\.0\.0\.1:[0-9]+$/.test(process.env.FIRESTORE_EMULATOR_HOST ?? '')) {
@@ -161,7 +162,21 @@ test('only verified admins can post alerts, and they must cite a source and case
     { alertType: 'rumor' }, { status: 'found' }, { radiusMiles: 1000 }, { createdBy: 'other' },
     { expiresAt: Timestamp.fromMillis(Date.now() - 1000) }, { createdAt: Timestamp.fromMillis(0) },
     { extra: 'nope' }, { description: 'x'.repeat(1001) },
+    { timeZone: 'Mars/Olympus' }, { timeZone: '' }, { timeZone: 5 },
   ]) await assertFails(setDoc(doc(adminDb(), 'alerts', 'bad'), alertData(patch)));
+});
+
+test('an alert may say which time zone its time is in, using exactly the zones the site offers', async () => {
+  for (const [i, timeZone] of Object.keys(TIME_ZONES).entries()) await assertSucceeds(setDoc(doc(adminDb(), 'alerts', `zone-${i}`), alertData({ timeZone })));
+});
+
+test('an admin can correct and extend an active alert, but not blank out its source', async () => {
+  await seedAlert('a1', { timeZone: 'America/Chicago' });
+  const ref = doc(adminDb(), 'alerts', 'a1');
+  await assertSucceeds(updateDoc(ref, { childName: 'Corrected Name', timeZone: deleteField(), updatedAt: serverTimestamp() }));
+  await assertSucceeds(updateDoc(ref, { expiresAt: Timestamp.fromMillis(Date.now() + 14 * 86400000), updatedAt: serverTimestamp() }));
+  await assertFails(updateDoc(ref, { sourceUrl: '', updatedAt: serverTimestamp() }));
+  await assertFails(updateDoc(doc(dbFor('member'), 'alerts', 'a1'), { childName: 'Vandal', updatedAt: serverTimestamp() }));
 });
 
 test('resolving an alert requires clearing the photo and description', async () => {
@@ -177,6 +192,8 @@ test('members cannot read alert stats or the mail queue', async () => {
   const db = dbFor('member');
   await assertFails(getDoc(doc(db, 'alertStats', 'a1')));
   await assertFails(getDoc(doc(db, 'mail', 'm1')));
+  await assertFails(getDoc(doc(db, 'testSends', 'member')));
+  await assertFails(deleteDoc(doc(db, 'testSends', 'member')));
   await assertFails(setDoc(doc(db, 'mail', 'm1'), { to: 'x@example.com' }));
   await assertFails(setDoc(doc(adminDb(), 'alertStats', 'a1'), { sent: 1 }));
   await assertSucceeds(getDoc(doc(adminDb(), 'alertStats', 'a1')));

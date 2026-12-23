@@ -5,38 +5,66 @@ I want to find the babies mentioned in the Epstein files that was taken away fro
 
 A developing initiative to make trusted missing-child resources easier to find and help communities share information responsibly.
 
-React + Vite single-page site on classic Firebase Hosting (project `studio-578944933-7a8c8`), with Google sign-in, a private `/dashboard`, and Firestore profiles. Admins (custom claim `admin: true`) get an "Admin: member profiles" panel on the dashboard.
+React + Vite site on classic Firebase Hosting (project `studio-578944933-7a8c8`), with Google sign-in, Firestore and Cloud Functions.
 
-## Phase 1: official alerts network
+## What's where
 
-- `/alerts` and `/alerts/:id`: active official alerts (law enforcement / NCMEC only), with a share kit (share, copy post, print poster).
-- Dashboard "My alert area": zip code + radius, email and/or device notifications (`subscriptions/{uid}`).
-- Admin "Post an alert" form (needs the `admin` custom claim). Every alert requires an agency, an official https link and a case number. Marking an alert found/closed removes the photo and description (enforced in rules).
-- Installable app (`public/manifest.webmanifest`, icons from `node scripts/make-icons.mjs`). iPhone/iPad only allow web push from the Home Screen app, so the dashboard tells iPhone users to "Add to Home Screen" first; inside the installed app, Google sign-in uses a redirect. Sign-in runs on `findthebabies.org` (`authDomain`) so it works where browsers block third-party storage (Safari, iOS).
-- `functions/` `notifyAlertArea`: when an alert is published, notifies members whose zip is within range (device push via FCM, email queued in `mail/`). Sends once per alert; results in `alertStats/{id}`.
+| Page | For | Notes |
+| --- | --- | --- |
+| `/` | Everyone | What to do right now, zip code sign-up, newest alerts, official lists |
+| `/alerts`, `/alerts/:id` | Everyone | Official alerts only (law enforcement / NCMEC), sorted by distance once a zip is given. Call, share, copy a post, print a poster |
+| `/help` | Everyone | Steps from NCMEC for a missing child, and what to do about a sighting |
+| `/dashboard` | Members | Alert area (`subscriptions/{uid}`), "Send me a test", profile, saved resources |
+| `/admin` | Admins (custom claim `admin: true`) | Post, edit, extend and end alerts, see who gets them, newsletter |
+
+- **Signing up.** People type a zip code first and see the town and any alerts nearby. After Google sign-in the alert area saves itself. The zip waits in this browser until then (`src/lib/pending-area.js`).
+- **Posting an alert.** Paste the text of an official alert into `/admin` and the form fills itself in (`src/lib/parse-alert.js`; nothing is fetched). The preview shows how many members it reaches, and publishing stays locked until the admin confirms the details. Every alert needs an agency, an official https link and a case number. Ending an alert deletes its photo and description (enforced in the rules).
+- **Times** belong to the place the child was last seen (`src/lib/time.js`). With no time given, only the date is shown.
+- **Zip codes** are looked up on this site, so nobody's zip goes to another service. `scripts/zip-data.mjs` writes `/zips/*.json` during the build from the `zipcodes` package.
+- **Pages are written out at build time** (`scripts/site-pages.mjs`, `src/prerender.jsx`), so the text shows before any script loads. Add a page there and its hosting route, title and description follow. If the scripts can't download, `public/start-check.js` offers a retry.
+- **Installable app** (`public/manifest.webmanifest`, icons from `node scripts/make-icons.mjs`). iPhone and iPad only allow web push from the Home Screen app, so the dashboard says to add it first. Inside the installed app, Google sign-in uses a redirect. Sign-in runs on `findthebabies.org` (`authDomain`) so it works where browsers block third-party storage (Safari, iOS).
+
+Functions (`functions/`, region us-west2):
+
+- `notifyAlertArea`: when an alert is published, notifies members in range (device push via FCM, email queued in `mail/`). Sends once per alert. Results are in `alertStats/{id}`.
+- `alertReach`: tells an admin how many members a new alert would reach. Counts only, no names.
+- `sendTestAlert`: sends a member a test, clearly marked as one, at most once a minute.
 
 ```bash
 npm install && (cd functions && npm install)
 npm run dev          # local preview
 npm run build        # builds dist/ (incl. firebase-messaging-sw.js) and writes firebase.json
                      # (set SUPPORT_EMAIL=... to include the Google sign-in settings block)
-npm test             # rules tests + notification e2e in emulators (needs Java 21+)
+npm run test:unit    # poster reading, form checks, times, zip lookup
+npm test             # rules, notifications, reach and test sends in emulators (needs Java 21+)
 npm run emulators    # local emulators (ports 8181/9199/5101) ...
 npm run dev:test     # ... and the site wired to them; seed with
 FIRESTORE_EMULATOR_HOST=127.0.0.1:8181 node functions/test/seed-demo.mjs
-node tests/alerts.e2e.mjs   # signed-in alert-area flow (set BASE if Vite picks another port)
-node tests/iphone.e2e.mjs   # manifest/icons, iPhone Home Screen guidance, blocked-notification message
+```
+
+Browser tests, with `npm run emulators` and `npm run dev:test` going (set `BASE`, `AUTH_PORT` and `FIRESTORE_PORT` if those run on other ports). They don't depend on each other, so they can run at the same time:
+
+```bash
+node tests/alerts.e2e.mjs      # visitors: find an alert, sign up by zip, test, change, stop
+node tests/admin.e2e.mjs       # admins: paste, preview, publish, edit, extend, end
+node tests/dashboard.e2e.mjs   # menu, profile, saved resources, clear data, sign out
+node tests/iphone.e2e.mjs      # icons, iPhone Home Screen steps, blocked notifications
+```
+
+Deploying. Other apps share this project's functions, so always name ours. Deploy functions first: the site calls them.
+
+```bash
+firebase deploy --only functions:default:notifyAlertArea,functions:default:alertReach,functions:default:sendTestAlert
 firebase deploy --only hosting,firestore   # site, rules and the alerts index
-firebase deploy --only functions           # needs the Blaze plan
 ```
 
 ### One-time setup before notifications work
-1. Upgrade the Firebase project to Blaze (Cloud Functions requirement), then `firebase deploy --only functions`.
+1. Upgrade the Firebase project to Blaze (Cloud Functions requirement), then deploy the three functions above.
 2. Device push: Project settings → Cloud Messaging → Web Push certificates → Generate key pair; put the public key in `vapidKey` in `src/brands.js`, rebuild, redeploy hosting.
 3. Email: install the "Trigger Email from Firestore" extension (collection `mail`) with the Zoho SMTP account.
-4. Admin: `node scripts/set-admin.cjs <email>` (add `--revoke` to remove). The person must sign out and back in to pick it up.
+4. Admin: `node scripts/set-admin.cjs <email>` (add `--revoke` to remove). They get access the next time they open `/admin`.
 
-Status (Nov 9, 2026): project on Blaze; `notifyAlertArea` live in us-west2 (same region as Firestore); web push key added; owner account is admin; hosting + rules + index deployed. Email: `extensions/firestore-send-email.env` is pre-filled for Zoho (`smtppro.zoho.com:465`, mailbox jonathan@w3develops.org, sending as its alias contact@findthebabies.org). Finish with `firebase deploy --only extensions` and type the mailbox password (or a Zoho app-specific password) when prompted.
+Status (Dec 22, 2026): all four steps are done, and email and Chrome notifications have been tested on the live site. iPhone notifications still need a test on a real iPhone (issue #31). `extensions/firestore-send-email.env` holds the email settings for Zoho (`smtppro.zoho.com:465`, mailbox jonathan@w3develops.org, sending as its alias contact@findthebabies.org); the password is in Secret Manager. To change it, run `firebase deploy --only extensions` and type the new one when prompted.
 
 DNS is on Cloudflare; mail is Zoho. `scripts/connect-domains.mjs` only adds the Firebase records and refuses to run if mail records would change.
 
@@ -44,7 +72,7 @@ Split out of the shared `communitySites` project on November 7, 2026.
 
 ## Public Hosting checks
 
-Run `npm ci` and `npm run test:hosting` using Node.js 24 and Firebase CLI 15.34.2. The pull request workflow builds the site and verifies public routes, content types, crawler files and supported deep links using the local Hosting emulator and a demo project. Update the build's explicit Hosting routes when adding a client-side route. The Markdown alternate lives at `/home.md` and is advertised by the homepage; the static origin serves HTML at `/`.
+Run `npm ci` and `npm run test:hosting` using Node.js 24 and Firebase CLI 15.34.2. The pull request workflow builds the site and verifies public routes, content types, crawler files and supported deep links using the local Hosting emulator and a demo project. Add new pages to `scripts/site-pages.mjs`, which the build turns into Hosting routes. The Markdown alternate lives at `/home.md` and is advertised by the homepage; the static origin serves HTML at `/`.
 
 After a separately approved production release, verify the same public URLs, then ask a maintainer to dispatch the one-domain Cloudflare Agent Readiness preview and record the sanitized result in the tracking issue. Keep raw scan reports and IDs private.
 

@@ -11,7 +11,7 @@ for(const [key,b] of Object.entries(brands)){
  await page.getByRole('heading',{level:1}).waitFor();
  const title=await page.getByRole('heading',{level:1}).innerText();if(title.replace(/\s/g,'')!==b.title.join('').replace(/\s/g,''))throw Error('Wrong brand '+key);
  await page.screenshot({path:`screenshots/${key}-live.png`,fullPage:true});
- await page.goto(url+'/dashboard');await page.getByRole('heading',{name:'Welcome back.'}).waitFor();
+ await page.goto(url+'/dashboard');await page.getByRole('heading',{name:'Get alerts for your area'}).waitFor();
  const popupPromise=page.waitForEvent('popup');await page.getByRole('button',{name:'Continue with Google'}).click();const popup=await popupPromise;
  await popup.waitForURL(u=>u.hostname==='accounts.google.com',{timeout:25000});
  // Check the real provider page without entering credentials or changing user sessions.
