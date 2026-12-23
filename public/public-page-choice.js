@@ -63,7 +63,10 @@
     }
     update();
     window.addEventListener('storage', update);
-    document.body.append(panel);
+    const section = document.createElement('section');
+    section.setAttribute('aria-label', 'Analytics settings');
+    section.append(panel);
+    document.body.append(section);
   }
   sync();
 })();

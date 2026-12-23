@@ -24,20 +24,47 @@ async function admin(page) {
 
 const flow = (name) => async (page) => {
   await admin(page);
-  const row = (text) => page.locator('.admin-alert-list li').filter({hasText: text}), done = page.locator('.success');
+  const row = (text) => page.locator('.admin-alert-list li').filter({hasText: text}), done = page.locator('.success'), box = page.locator('.paste-box');
+  const paste = async (text) => { await page.getByLabel('Start from the official alert').fill(text); await page.getByRole('button', {name: 'Fill in the form'}).click(); };
   await page.getByRole('button', {name: 'Post an alert'}).click();
   await page.getByRole('button', {name: 'Preview alert'}).click();
   await expect(page.locator('.alert-form')).toContainText('10 details need attention');
   await expect(page.getByLabel("Child's name")).toBeFocused();
 
-  await page.getByLabel('Start from the official alert').fill(poster(name));
-  await page.getByRole('button', {name: 'Fill in the form'}).click();
+  await paste(poster(name));
   await expect(page.getByLabel("Child's name")).toHaveValue(name);
   await expect(page.getByLabel('Date last seen')).toHaveValue('2026-12-01');
   await expect(page.getByLabel('Zip code')).toHaveValue(/^837\d\d$/); // worked out from the city
   await expect(page.getByLabel('Official alert link')).toHaveValue('https://www.missingkids.org/poster/NCMC/1234567/1');
+  await expect(page.getByLabel('Description')).toHaveValue(/purple coat/);
+
+  // A sister in the same case starts from a clean form, and nobody guesses her poster's link.
+  await paste('Second Sample Child, Age Now: 5, Missing: 12/02/2026. Missing From Austin, TX. NCMEC: 1234567');
+  await expect(box).toContainText("another child in the same case, so we cleared the first child's details");
+  await expect(page.getByLabel("Child's name")).toHaveValue('Second Sample Child');
+  await expect(page.getByLabel('Description')).toHaveValue('');
+  await expect(page.getByLabel('Official alert link')).toHaveValue('');
+  await expect(page.getByLabel('Zip code')).toHaveValue(/^787\d\d$/);
+
+  // Text that doesn't say who it's about waits for an answer.
+  await paste('She was last seen wearing a green hat.');
+  await expect(box).toContainText('Is this about Second Sample Child?');
+  await expect(page.getByLabel('Description')).toHaveValue('');
+  await box.getByRole('button', {name: 'Yes, add it'}).click();
+  await expect(page.getByLabel('Description')).toHaveValue('She was last seen wearing a green hat.');
+  await expect(page.getByLabel("Child's name")).toHaveValue('Second Sample Child');
+
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.getByRole('button', {name: 'Clear the form'}).click();
+  await expect(page.getByRole('heading', {name: 'Post an alert'})).toBeFocused();
+  await expect(page.getByLabel("Child's name")).toHaveValue('');
+  await expect(box).not.toContainText('Filled in');
+
+  await paste(poster(name));
+  await expect(page.getByLabel('Zip code')).toHaveValue(/^837\d\d$/);
   await page.reload();
   await expect(page.getByLabel("Child's name")).toHaveValue(name); // the draft survives a refresh
+  await expect(page.locator('.alert-form')).toContainText('We kept the alert you were writing.');
 
   await page.getByRole('button', {name: 'Preview alert'}).click();
   await expect(page.locator('.alert-preview')).toContainText(/Nobody has signed up within 50 miles|within 50 miles of 837/);

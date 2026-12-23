@@ -138,7 +138,7 @@ export function AlertsPage({session, onStart}) {
 }
 
 // A description often ends with the investigating agency's number, so let people tap it.
-function Description({text}) {
+export function Description({text}) {
   return text.split(/(\(?\b\d{3}\)?[-. ]\d{3}[-.]\d{4}\b)/).map((part, i) => (i % 2 ? <a key={i} href={callLink(part)}>{part}</a> : part));
 }
 

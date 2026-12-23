@@ -1,9 +1,9 @@
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {ArrowUpRight, ClipboardPaste, Plus, RefreshCw, Trash2} from 'lucide-react';
 import {addDoc, collection, deleteDoc, deleteField, doc, getDoc, getDocs, limit, orderBy, query, serverTimestamp, updateDoc} from 'firebase/firestore/lite';
-import {AlertCard, isLive} from './alerts';
+import {AlertCard, Description, isLive} from './alerts';
 import {callFunction, db} from './firebase';
-import {alertFields, checkForm, emptyForm, formFromAlert, LABELS, RADII, TYPES} from './lib/alert-form';
+import {alertFields, checkForm, emptyForm, fillForm, formFromAlert, LABELS, RADII, sameChild, TYPES} from './lib/alert-form';
 import {parseOfficialAlert} from './lib/parse-alert';
 import {STATES} from './lib/states';
 import {day, TIME_ZONES, zoneForPlace} from './lib/time';
@@ -30,20 +30,31 @@ function Field({name, form, set, error, note, optional, children, ...props}) {
   </div>;
 }
 
-function PasteBox({onFill}) {
-  const [text, setText] = useState(''), [result, setResult] = useState('');
-  function fill() {
+// Each step replaces the one before it, so say where you are now to people using a keyboard or a screen reader.
+function Announced({as: Tag = 'h2', ...props}) {
+  const step = useRef(null);
+  useEffect(() => { step.current.focus(); }, []);
+  return <Tag ref={step} tabIndex={-1} {...props}/>;
+}
+
+function PasteBox({childName, onFill}) {
+  const [text, setText] = useState(''), [result, setResult] = useState(''), [asking, setAsking] = useState(false);
+  function fill(isSameChild) {
     const found = parseOfficialAlert(text);
-    const names = Object.keys(found).filter((name) => name !== 'alertType');
-    if (names.length) { onFill(found); setText(''); }
-    setResult(names.length ? `Filled in ${names.map((name) => LABELS[name].toLowerCase()).join(', ')}. Check each one against the official alert.`
-      : "We couldn't find any alert details in that text. Copy the whole alert page and paste it again, or fill in the form yourself.");
+    if (!Object.keys(found).some((name) => name !== 'alertType')) return setResult("We couldn't find any alert details in that text. Copy the whole alert page and paste it again, or fill in the form yourself.");
+    const message = onFill(found, isSameChild);
+    if (message) setText('');
+    setAsking(!message);
+    return setResult(message);
   }
   return <div className="paste-box">
     <label htmlFor="paste">Start from the official alert</label>
     <p className="hint">Open the NCMEC poster or police notice, select everything on the page, copy it, and paste it here.</p>
-    <textarea id="paste" rows={3} value={text} onChange={(event) => setText(event.target.value)} placeholder="Paste the alert text or an NCMEC poster link"/>
-    <button type="button" className="button small" disabled={!text.trim()} onClick={fill}><ClipboardPaste size={17} aria-hidden="true"/> Fill in the form</button>
+    <textarea id="paste" rows={3} value={text} onChange={(event) => { setText(event.target.value); setAsking(false); }} placeholder="Paste the alert text or an NCMEC poster link"/>
+    {asking ? <div role="group" aria-labelledby="paste-question">
+      <Announced as="p" id="paste-question"><strong>Is this about {childName.trim() || 'the same child'}?</strong> We can't tell from the text.</Announced>
+      <div className="form-actions"><button type="button" className="button small" onClick={() => fill(true)}>Yes, add it</button><button type="button" className="button small outline" onClick={() => fill(false)}>No, start a new alert</button></div>
+    </div> : <button type="button" className="button small" disabled={!text.trim()} onClick={() => fill()}><ClipboardPaste size={17} aria-hidden="true"/> Fill in the form</button>}
     <p role="status" className="hint">{result}</p>
   </div>;
 }
@@ -63,14 +74,12 @@ function useReach(zip, radiusMiles) {
 function Preview({form, editing, busy, error, onBack, onPublish}) {
   const [checked, setChecked] = useState(false);
   const reach = useReach(form.lastSeenZip, form.radiusMiles);
-  const heading = useRef(null);
-  useEffect(() => { heading.current.focus(); }, []);
   const alert = {id: 'preview', ...alertFields(form)};
   const counted = reach && reach !== 'unknown';
   return <div className="profile-card alert-preview">
-    <h2 ref={heading} tabIndex={-1}>{editing ? 'Check your changes' : 'Check it before it goes out'}</h2>
+    <Announced>{editing ? 'Check your changes' : 'Check it before it goes out'}</Announced>
     <AlertCard alert={alert} preview/>
-    {alert.description && <p>{alert.description}</p>}
+    {alert.description && <p className="description"><Description text={alert.description}/></p>}
     {!editing && <>
       <h3>Who gets notified</h3>
       <p role="status">{reach === undefined ? 'Counting members in range…'
@@ -90,19 +99,21 @@ function Preview({form, editing, busy, error, onBack, onPublish}) {
   </div>;
 }
 
-function AlertForm({user, editing, onDone, onCancel}) {
+function AlertForm({user, editing, onDone, onCancel, onClear}) {
   const [form, setForm] = useState(() => (editing ? formFromAlert(editing) : {...emptyForm, ...readDraft()}));
-  const [restored] = useState(() => !editing && Boolean(readDraft()));
+  const [restored, setRestored] = useState(() => !editing && Boolean(readDraft()));
   const [errors, setErrors] = useState({}), [previewing, setPreviewing] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState('');
   const [place, setPlace] = useState(undefined);
+  const [filled, setFilled] = useState(restored); // text was pasted into this form before
   const box = useRef(null);
+  const empty = JSON.stringify(form) === JSON.stringify(emptyForm);
 
-  const set = useCallback((changes) => {
+  const set = useCallback((changes, stillFits = () => true) => {
     // A new zip may be on a different clock, so its time zone is worked out again.
-    setForm((now) => ({...now, ...('lastSeenZip' in changes ? {timeZone: ''} : {}), ...changes}));
+    setForm((now) => (stillFits(now) ? {...now, ...('lastSeenZip' in changes ? {timeZone: ''} : {}), ...changes} : now));
     setErrors((now) => Object.fromEntries(Object.entries(now).filter(([name]) => !(name in changes))));
   }, []);
-  useEffect(() => { if (!editing) keepDraft(JSON.stringify(form) === JSON.stringify(emptyForm) ? null : form); }, [form, editing]);
+  useEffect(() => { if (!editing) keepDraft(empty ? null : form); }, [form, editing, empty]);
 
   // The zip fills in the town and the clock; a town and state fill in the zip.
   useEffect(() => {
@@ -118,11 +129,24 @@ function AlertForm({user, editing, onDone, onCancel}) {
   async function findZip(city = form.lastSeenCity, state = form.lastSeenState, zip = form.lastSeenZip) {
     if (zip || !city || !state) return;
     const found = await zipForCity(city, state).catch(() => '');
-    if (found) set({lastSeenZip: found});
+    // The form can move on to another child while we look, so only fill in the town we looked up.
+    if (found) set({lastSeenZip: found}, (now) => !now.lastSeenZip && now.lastSeenCity === city && now.lastSeenState === state);
   }
-  async function fill(found) {
-    set({...(found.lastSeenCity ? {lastSeenZip: ''} : {}), ...found});
-    await findZip(found.lastSeenCity, found.lastSeenState, found.lastSeenZip);
+  // Returns what to tell the admin, or nothing when they first need to say whether it's the same child.
+  function fill(found, isSameChild = sameChild(form, found, filled)) {
+    if (isSameChild === undefined) return '';
+    const {form: next, names, needsLink} = fillForm(form, found, isSameChild);
+    setForm(next); setErrors({}); setFilled(true);
+    if (!isSameChild) setRestored(false);
+    findZip(next.lastSeenCity, next.lastSeenState, next.lastSeenZip);
+    const cleared = isSameChild ? '' : needsLink ? "This is another child in the same case, so we cleared the first child's details. Add the link to this child's own poster. "
+      : 'This is a different alert, so we cleared the old details first. ';
+    return `${cleared}Filled in ${names.map((name) => LABELS[name].toLowerCase()).join(', ')}. Check each one against the official alert.`;
+  }
+  function clear() {
+    if (!window.confirm('Clear everything in this form?')) return;
+    keepDraft(null);
+    onClear();
   }
 
   function review(event) {
@@ -153,10 +177,10 @@ function AlertForm({user, editing, onDone, onCancel}) {
   const field = (name, props) => <Field name={name} form={form} set={set} error={errors[name]} {...props}/>;
   const needs = Object.keys(errors).length;
   return <form ref={box} className="profile-card alert-form" onSubmit={review} noValidate>
-    <h2>{editing ? `Edit ${editing.childName}'s alert` : 'Post an alert'}</h2>
+    <Announced>{editing ? `Edit ${editing.childName}'s alert` : 'Post an alert'}</Announced>
     <p className="hint">Only post alerts issued by law enforcement, NCMEC, or a state clearinghouse.</p>
-    {restored && <p className="hint">We kept the alert you were writing. <button type="button" className="text-button" onClick={() => { setForm(emptyForm); setErrors({}); }}>Start over</button></p>}
-    {!editing && <PasteBox onFill={fill}/>}
+    {restored && <p className="hint">We kept the alert you were writing. <button type="button" className="text-button" onClick={clear}>Clear the form</button></p>}
+    {!editing && <PasteBox childName={form.childName} onFill={fill}/>}
 
     <fieldset><legend>The child</legend><div className="form-grid">
       {field('childName', {maxLength: 100, autoComplete: 'off'})}
@@ -180,7 +204,7 @@ function AlertForm({user, editing, onDone, onCancel}) {
       {field('sourceName', {maxLength: 100, placeholder: 'NCMEC, Springfield Police Department…'})}
       {field('caseNumber', {maxLength: 60, autoComplete: 'off'})}
       {field('contactPhone', {type: 'tel', maxLength: 30, note: 'The number people should call with a tip.'})}
-      {field('sourceUrl', {type: 'url', maxLength: 500, placeholder: 'https://', note: /^https:\/\/\S+$/.test(form.sourceUrl) ? <a href={form.sourceUrl} target="_blank" rel="noreferrer">Open this link to check it<ArrowUpRight size={14} aria-hidden="true"/></a> : undefined})}
+      {field('sourceUrl', {type: 'url', maxLength: 500, placeholder: 'https://', note: /^https:\/\/\S+$/.test(form.sourceUrl) ? <a href={form.sourceUrl} target="_blank" rel="noreferrer">Open it and check it's the same child<ArrowUpRight size={14} aria-hidden="true"/></a> : undefined})}
     </div></fieldset>
 
     {!editing && <fieldset><legend>Who hears about it, and for how long</legend><div className="form-grid">
@@ -189,7 +213,8 @@ function AlertForm({user, editing, onDone, onCancel}) {
     </div></fieldset>}
 
     {needs > 0 && <p role="alert" className="alert">{needs === 1 ? 'One detail needs' : `${needs} details need`} attention. {needs === 1 ? "It's" : "They're"} marked in red above.</p>}
-    <div className="form-actions"><button className="button" type="submit">Preview alert</button><button type="button" className="text-button" onClick={onCancel}>{editing ? 'Cancel' : 'Back to posted alerts'}</button></div>
+    <div className="form-actions"><button className="button" type="submit">Preview alert</button><button type="button" className="text-button" onClick={onCancel}>{editing ? 'Cancel' : 'Back to posted alerts'}</button>
+      {!editing && !empty && <button type="button" className="text-button" onClick={clear}>Clear the form</button>}</div>
   </form>;
 }
 
@@ -220,6 +245,7 @@ function PostedAlert({alert, busy, onEdit, onExtend, onEnd}) {
 function AlertsAdmin({user, startPosting}) {
   const [rows, setRows] = useState(null), [busy, setBusy] = useState(false), [error, setError] = useState(''), [message, setMessage] = useState('');
   const [writing, setWriting] = useState(startPosting || readDraft() ? {} : null); // {}: new alert, {alert}: editing one
+  const [cleared, setCleared] = useState(0); // each clear starts a brand-new form
   const load = useCallback(async () => {
     try {
       const found = await getDocs(query(collection(db, 'alerts'), orderBy('createdAt', 'desc'), limit(50)));
@@ -256,7 +282,7 @@ function AlertsAdmin({user, startPosting}) {
     ['Active', rows.filter(isLive)],
     ['Ended', rows.filter((alert) => alert.status !== 'active')],
   ].filter(([, list]) => list.length);
-  if (writing) return <div className="admin-alerts" id="post"><AlertForm key={writing.alert?.id || 'new'} user={user} editing={writing.alert} onDone={done} onCancel={() => setWriting(null)}/></div>;
+  if (writing) return <div className="admin-alerts" id="post"><AlertForm key={writing.alert?.id || 'new' + cleared} user={user} editing={writing.alert} onDone={done} onCancel={() => setWriting(null)} onClear={() => { setCleared((n) => n + 1); window.scrollTo({top: 0}); }}/></div>;
   return <div className="admin-alerts">
     {message && <p role="status" className="success">{message}</p>}
     <button className="button large" onClick={() => write({})}><Plus size={20} aria-hidden="true"/> Post an alert</button>

@@ -19,6 +19,44 @@ export const LABELS = {
   sourceName: 'Issuing agency', sourceUrl: 'Official alert link', caseNumber: 'Case number', contactPhone: 'Tip line phone',
 };
 
+const compare = (form, found) => {
+  const same = (name) => Boolean(found[name]) && form[name].trim().toLowerCase() === found[name].toLowerCase();
+  return {same, differs: (name) => Boolean(found[name] && form[name].trim()) && !same(name)};
+};
+
+// Is pasted text about the child already in the form? true, false, or undefined when only the admin can tell.
+// Brothers and sisters can share a case number, so a different name always means a different child.
+const ABOUT_THE_CHILD = ['childName', 'caseNumber', 'age', 'description', 'lastSeenDate', 'lastSeenCity'];
+export function sameChild(form, found, filledBefore = false) {
+  const {same, differs} = compare(form, found);
+  if (same('childName')) return true;
+  if (differs('childName')) return false;
+  if (differs('caseNumber') || (differs('sourceUrl') && !found.guessedLink)) return undefined;
+  if (same('caseNumber')) return true;
+  return filledBefore && ABOUT_THE_CHILD.some((name) => found[name]) ? undefined : true;
+}
+
+// Puts pasted details into the form. Another child's alert starts from an empty form, so one child's
+// details can never end up on another child's alert.
+export function fillForm(form, {guessedLink, ...found}, isSameChild) {
+  const sameCase = compare(form, found).same('caseNumber');
+  const next = {
+    ...(isSameChild ? form : {...emptyForm, radiusMiles: form.radiusMiles, days: form.days}),
+    ...(found.lastSeenDate && found.lastSeenDate !== form.lastSeenDate ? {lastSeenTime: ''} : {}), // the old time went with the old date
+    ...(found.lastSeenCity || found.lastSeenZip ? {lastSeenZip: '', timeZone: ''} : {}), // worked out again from the new place
+    ...found,
+  };
+  if (next.lastSeenZip && next.lastSeenZip === form.lastSeenZip) next.timeZone = form.timeZone;
+  // "Missing" only means the text didn't say more, so it never replaces a more serious type.
+  if (isSameChild && found.alertType === 'missing') next.alertType = form.alertType;
+  // Same case: a guessed poster link never replaces one we have, or stands in for a second child's own poster.
+  const needsLink = !isSameChild && sameCase && Boolean(guessedLink);
+  if (needsLink) next.sourceUrl = '';
+  else if (guessedLink && sameCase && form.sourceUrl.trim()) next.sourceUrl = form.sourceUrl;
+  const names = Object.keys(LABELS).filter((name) => name !== 'alertType' && found[name] && next[name] === found[name]);
+  return {form: next, names, needsLink};
+}
+
 const isHttps = (value) => /^https:\/\/[^\s<>"]+$/.test(value) && value.length <= 500;
 const REQUIRED = {
   childName: "Enter the child's name.", lastSeenDate: 'Enter the date the child was last seen.', lastSeenCity: 'Enter the city.', lastSeenState: 'Choose the state.',

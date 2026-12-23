@@ -149,6 +149,16 @@ html:has(.site-drawer[open]) { overflow: hidden; }
   .dashboard-welcome { align-items: start; flex-direction: column; margin-bottom: 16px; }
 }
 
+/* The smallest phones: the site name and "My dashboard" still fit side by side. */
+@media (max-width: 350px) {
+  .site-nav .wordmark { font-size: 16px; }
+  .site-nav-account .button { padding-inline: 10px; font-size: .875rem; }
+}
+@media (max-width: 300px) { /* folded phones: the logo stands in for the name */
+  .site-nav .brand-mark { display: grid; }
+  .site-nav .wordmark { gap: 0; font-size: 0; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .site-drawer[open] { animation: none; }
 }
