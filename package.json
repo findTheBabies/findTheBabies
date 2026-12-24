@@ -14,16 +14,16 @@
     "test:hosting": "npm run test:unit && npm run build && firebase emulators:exec --only hosting --project demo-readiness \"node --test tests/hosting.test.mjs\""
   },
   "dependencies": {
-    "firebase": "^12.0.0",
+    "firebase": "^13.5.1",
     "lucide-react": "^1.94.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
   "devDependencies": {
-    "@firebase/rules-unit-testing": "^5.0.0",
+    "@firebase/rules-unit-testing": "^6.0.0",
     "@fontsource-variable/dm-sans": "^5.3.1",
     "@fontsource-variable/manrope": "^5.3.2",
-    "@playwright/test": "^1.65.2",
+    "@playwright/test": "^1.66.1",
     "vite": "^8.4.4",
     "zipcodes": "8.0.0"
   },
