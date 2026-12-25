@@ -51,6 +51,12 @@ node tests/dashboard.e2e.mjs   # menu, profile, saved resources, clear data, sig
 node tests/iphone.e2e.mjs      # icons, iPhone Home Screen steps, blocked notifications
 ```
 
+To run the same dashboard check as pull-request CI, install Chromium with
+`npm exec -- playwright install --only-shell chromium`, then run `npm run test:dashboard`
+with Firebase CLI 15.34.2 and Java 21. This starts its own Vite server and Auth
+and Firestore emulators. It uses a synthetic member and restricts browser
+requests to the local test server and emulators.
+
 Deploying. Other apps share this project's functions, so always name ours. Deploy functions first: the site calls them.
 
 ```bash

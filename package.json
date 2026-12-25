@@ -8,6 +8,7 @@
     "build": "node scripts/build.mjs",
     "test:unit": "node --test \"tests/unit/*.test.mjs\"",
     "test:rules": "node --test tests/rules.test.mjs",
+    "test:dashboard": "firebase emulators:exec --config firebase.emulator-test.json --only auth,firestore --project demo-four-sites 'node scripts/test-dashboard.mjs'",
     "test": "firebase emulators:exec --config firebase.emulator-test.json --only firestore,auth,functions --project demo-four-sites \"node --test --test-concurrency=1 tests/rules.test.mjs functions/test/notify.e2e.mjs functions/test/callables.e2e.mjs\"",
     "emulators": "firebase emulators:start --config firebase.emulator-test.json --only firestore,auth,functions --project demo-four-sites",
     "dev:test": "VITE_AUTH_PORT=9199 VITE_FIRESTORE_PORT=8181 VITE_FUNCTIONS_PORT=5101 vite --mode test --host 127.0.0.1 --port 4174",

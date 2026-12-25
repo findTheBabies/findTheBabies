@@ -1,11 +1,21 @@
 // The member dashboard: menu, profile, saved resources, clearing data and signing out.
 import {expect} from '@playwright/test';
-import {BASE, newEmail, run, signIn} from './helpers.mjs';
+import {BASE, newEmail, run} from './helpers.mjs';
 
-await run('dashboard menu, profile, saved resources, clear data and sign out', {viewport: {width: 1440, height: 1000}}, async (page) => {
+const baseUrl = new URL(BASE);
+if (baseUrl.protocol !== 'http:' || baseUrl.hostname !== '127.0.0.1') {
+  throw Error('Dashboard tests require a loopback test server');
+}
+
+await run('dashboard menu, profile, saved resources, clear data and sign out', {
+  viewport: {width: 1440, height: 1000}, localOnly: true, serviceWorkers: 'block',
+}, async (page) => {
   await page.goto(BASE + '/dashboard');
   await expect(page.getByRole('heading', {name: 'Get alerts for your area'})).toBeVisible();
-  await signIn(page, newEmail('dashboard'));
+  await page.evaluate(async (email) => {
+    const {signInDemoMember} = await import('/tests/dashboard-sign-in.mjs');
+    await signInDemoMember(email);
+  }, newEmail('dashboard'));
   await expect(page.getByRole('heading', {name: 'Hello, Test.'})).toBeVisible();
 
   const menu = page.getByRole('button', {name: 'Open menu'}), drawer = page.getByRole('dialog', {name: 'Menu'});
@@ -35,15 +45,36 @@ await run('dashboard menu, profile, saved resources, clear data and sign out', {
   await expect(saved).toHaveAttribute('aria-pressed', 'true');
   await page.screenshot({path: 'screenshots/dashboard-tested.png', fullPage: true});
 
-  await page.setViewportSize({width: 390, height: 844});
-  await menu.click();
-  await expect(drawer).toBeVisible();
-  await expect(drawer.getByRole('link', {name: 'Site administration'})).toHaveCount(0);
-  await drawer.getByRole('link', {name: 'My alert area'}).click();
-  await expect(page).toHaveURL(/#alert-area$/);
-  await expect(drawer).toBeHidden();
+  const mobileJumps = [
+    {width: 390, height: 844, destination: 'alert-area', link: 'My alert area'},
+    {width: 320, height: 700, destination: 'dashboard-account', link: 'Account settings'},
+  ];
+  for (const {width, height, destination, link} of mobileJumps) {
+    await page.setViewportSize({width, height});
+    await menu.click();
+    await expect(drawer).toBeVisible();
+    await expect(drawer.getByRole('link', {name: 'Site administration'})).toHaveCount(0);
+    await expect.poll(() => drawer.evaluate((element) => {
+      const {left, right} = element.getBoundingClientRect();
+      return Math.abs(left) < 1 && right < innerWidth;
+    })).toBe(true);
+
+    await drawer.getByRole('button', {name: 'Close menu'}).click();
+    await expect(menu).toBeFocused();
+    await menu.click();
+    await drawer.getByRole('link', {name: link}).click();
+    await expect(page).toHaveURL(`${BASE}/dashboard#${destination}`);
+    await expect(drawer).toBeHidden();
+    await expect(page.locator(`#${destination}`)).toBeFocused();
+    const heading = page.getByRole('heading', {name: link, level: 2, exact: true});
+    await expect.poll(() => heading.evaluate((element) => {
+      const header = document.querySelector('.site-header').getBoundingClientRect();
+      const headingTop = element.getBoundingClientRect().top;
+      return Math.abs(header.top) < 1 && headingTop >= header.bottom && headingTop < innerHeight
+        && document.documentElement.scrollWidth === innerWidth;
+    })).toBe(true);
+  }
   await page.screenshot({path: 'screenshots/dashboard-mobile-tested.png', fullPage: true});
-  if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw Error('Dashboard overflows mobile viewport');
 
   page.once('dialog', (dialog) => dialog.accept());
   await page.getByRole('button', {name: 'Clear my dashboard data'}).click();
