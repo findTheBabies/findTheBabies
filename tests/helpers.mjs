@@ -11,11 +11,18 @@ export const PHONE = {viewport: {width: 390, height: 844}, isMobile: true, hasTo
 export const newEmail = (name) => `${name}-${Date.now()}@example.com`;
 
 // Runs a test in a fresh browser window and fails on any script error or sideways scrolling.
-export async function run(name, options, test) {
+export async function run(name, {localOnly = false, ...options}, test) {
   const browser = await chromium.launch();
   const context = await browser.newContext({viewport: {width: 1280, height: 900}, ...options});
-  // The emulator's sign-in window asks for fonts and styles it doesn't need, and waits for them.
-  await context.route(/^https:\/\/(fonts|unpkg|cdn)[^/]*\//, (route) => route.abort());
+  if (localOnly) {
+    const origins = new Set([new URL(BASE).origin, AUTH, new URL(FIRESTORE).origin]);
+    await context.route('**/*', (route) => origins.has(new URL(route.request().url()).origin)
+      ? route.continue()
+      : route.abort());
+  } else {
+    // The emulator's sign-in window asks for fonts and styles it doesn't need, and waits for them.
+    await context.route(/^https:\/\/(fonts|unpkg|cdn)[^/]*\//, (route) => route.abort());
+  }
   const page = await context.newPage(), problems = [];
   page.setDefaultTimeout(15000);
   page.on('pageerror', (error) => problems.push(error.message));
