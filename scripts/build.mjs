@@ -55,6 +55,7 @@ await writeFile('firebase.json', JSON.stringify({
       })),
       { source: '/.well-known/security.txt', headers: [
         { key: 'Content-Type', value: 'text/plain; charset=utf-8' },
+        { key: 'X-Content-Type-Options', value: 'nosniff' },
       ] },
       { source: '**', headers: [
         { key: 'X-Content-Type-Options', value: 'nosniff' },

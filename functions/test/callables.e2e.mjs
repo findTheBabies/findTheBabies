@@ -4,13 +4,12 @@ import assert from 'node:assert/strict';
 import {deleteApp, getApps, initializeApp} from 'firebase-admin/app';
 import {getFirestore, FieldValue, Timestamp} from 'firebase-admin/firestore';
 import {getAuth} from 'firebase-admin/auth';
+import {functionsOrigin} from './local-emulators.mjs';
 
-const {FIRESTORE_EMULATOR_HOST, FIREBASE_AUTH_EMULATOR_HOST, FIREBASE_EMULATOR_HUB} = process.env;
-if (!FIRESTORE_EMULATOR_HOST || !FIREBASE_AUTH_EMULATOR_HOST || !FIREBASE_EMULATOR_HUB) throw Error('Run inside the emulators only.');
+const {FIREBASE_AUTH_EMULATOR_HOST} = process.env;
 await Promise.all(getApps().map(deleteApp));
 initializeApp({projectId: 'demo-four-sites'});
 const db = getFirestore(), auth = getAuth();
-const {functions} = await fetch(`http://${FIREBASE_EMULATOR_HUB}/emulators`).then((r) => r.json());
 
 async function signIn(uid, claims = {}, emailVerified = true) {
   const email = `${uid}@example.com`, password = 'local-emulator-only';
@@ -23,7 +22,7 @@ async function signIn(uid, claims = {}, emailVerified = true) {
   return session.idToken;
 }
 async function call(name, token, data = {}) {
-  const body = await fetch(`http://127.0.0.1:${functions.port}/demo-four-sites/us-west2/${name}`, {
+  const body = await fetch(`${functionsOrigin}/demo-four-sites/us-west2/${name}`, {
     method: 'POST', headers: {'content-type': 'application/json', ...(token && {authorization: `Bearer ${token}`})}, body: JSON.stringify({data}),
   }).then((r) => r.json());
   return body.error ? {error: body.error.status, message: body.error.message} : body.result;
@@ -75,7 +74,8 @@ test('a member can test their own alerts, clearly marked as a test, once a minut
 test('a test never emails a member who only wants device notifications', async () => {
   await clear('mail', 'testSends');
   const token = await signIn('device-only');
-  await area('device-only', {email: false});
-  assert.deepEqual(await call('sendTestAlert', token), {devices: 0, sent: 0, failed: 0, email: ''});
+  await area('device-only', {email: false, push: true, tokens: ['demo-device']});
+  assert.deepEqual(await call('sendTestAlert', token), {devices: 1, sent: 0, failed: 1, email: ''});
+  assert.deepEqual((await db.doc('subscriptions/device-only').get()).data().tokens, ['demo-device']);
   assert.equal((await db.collection('mail').get()).size, 0);
 });

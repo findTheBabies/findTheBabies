@@ -140,6 +140,7 @@ test('security.txt is served as plain text with the approved reporting channels'
   const response = await request(path);
   assert.equal(response.status, 200);
   assert.match(response.headers.get('content-type'), /^text\/plain;\s*charset=utf-8$/i);
+  assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
   const body = await response.text();
   const source = await readFile('public/.well-known/security.txt', 'utf8');
   assert.equal(body, source);

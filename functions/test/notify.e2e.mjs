@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import {initializeApp} from 'firebase-admin/app';
 import {getFirestore, Timestamp, FieldValue} from 'firebase-admin/firestore';
 import {getAuth} from 'firebase-admin/auth';
+import './local-emulators.mjs';
 
-if (!process.env.FIRESTORE_EMULATOR_HOST || !process.env.FIREBASE_AUTH_EMULATOR_HOST) throw Error('Run inside the emulators only.');
 initializeApp({projectId: 'demo-four-sites'});
 const db = getFirestore(), auth = getAuth();
 const wait = async (fn, ms = 20000) => { const end = Date.now() + ms; for (;;) { const v = await fn(); if (v) return v; if (Date.now() > end) throw Error('timed out'); await new Promise((r) => setTimeout(r, 300)); } };

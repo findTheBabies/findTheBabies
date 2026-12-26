@@ -80,15 +80,17 @@ Split out of the shared `communitySites` project on November 7, 2026.
 
 Run `npm ci` and `npm run test:hosting` using Node.js 24 and Firebase CLI 15.34.2. The pull request workflow builds the site and verifies public routes, content types, crawler files and supported deep links using the local Hosting emulator and a demo project. Add new pages to `scripts/site-pages.mjs`, which the build turns into Hosting routes. The Markdown alternate lives at `/home.md` and is advertised by the homepage; the static origin serves HTML at `/`.
 
+See [security testing](tests/security/README.md) for CI coverage, emulator isolation and passive scan reports.
+
 After a separately approved production release, verify the same public URLs, then ask a maintainer to dispatch the one-domain Cloudflare Agent Readiness preview and record the sanitized result in the tracking issue. Keep raw scan reports and IDs private.
 
 The site maintainer renews `public/.well-known/security.txt` before its expiry and confirms the W3Develops disclosure contacts still accept reports for this site. Keep the public robots exclusions and the approved Content Signals for search, AI input, and training.
 
 ### Verify a Hosting release
 
-Pull requests and manual runs of **Hosting public contracts** test public routes
-and metadata in the Hosting emulator and authorization in the Firestore
-emulator with synthetic records.
+Pull requests, pushes to `main` and manual runs of **Hosting public contracts**
+test public routes and metadata, Firestore authorization, alert Functions and
+the member dashboard with synthetic records.
 
 Build from a clean checkout of the release commit. After deploying, run
 `bash scripts/verify-release.sh` from that checkout. The script compares both

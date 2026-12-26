@@ -73,7 +73,12 @@ export function checkForm(form, place, now = new Date()) {
   else if (place === null) errors.lastSeenZip = "We don't recognize this zip code, so nobody would be notified. Check it, or use one nearby.";
   else if (place && form.lastSeenState && place.state !== form.lastSeenState) errors.lastSeenZip = `This zip code is in ${place.city}, ${place.state}, not ${STATES[form.lastSeenState]}.`;
   if (form.lastSeenDate && !errors.lastSeenDate) {
-    if (form.lastSeenTime && !TIME_ZONES[form.timeZone]) errors.timeZone = 'Choose the time zone for this time.';
+    const date = dateOnly(form.lastSeenDate);
+    if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== form.lastSeenDate) {
+      errors.lastSeenDate = 'Enter a valid date.';
+    } else if (form.lastSeenTime && !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(form.lastSeenTime)) {
+      errors.lastSeenTime = 'Enter a valid time.';
+    } else if (form.lastSeenTime && !Object.hasOwn(TIME_ZONES, form.timeZone)) errors.timeZone = 'Choose the time zone for this time.';
     else if (seenMoment(form) > new Date(now.getTime() + (form.lastSeenTime ? 0 : 86400000))) errors.lastSeenDate = "This is in the future. Check the date and time.";
   }
   if (!isHttps(form.sourceUrl.trim())) errors.sourceUrl = 'Paste the full link to the official alert. It starts with https://';
