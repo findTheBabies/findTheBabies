@@ -43,7 +43,7 @@ emulator suites. The dashboard job separately reports browser regressions.
 **ZAP baseline** runs weekly, when its configuration changes in a pull request,
 and on manual dispatch. It reads the local Hosting emulator, using the checked-in
 passive scan plan. The `zap-baseline-report` artifact contains a JSON summary and
-a Markdown table with rule IDs, severity and instance counts. Raw request and
+a Markdown table with alert references, severity and instance counts. Raw request and
 response evidence is excluded from the artifact. High-severity alerts with
 medium or higher confidence fail that workflow and need maintainer triage.
 
