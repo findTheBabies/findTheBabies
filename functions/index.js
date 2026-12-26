@@ -52,6 +52,8 @@ const tokensOf = (member) => (member.push ? (member.tokens || []).filter((token)
 
 // targets: [{uid, token, body}]. Forgets devices that have turned notifications off.
 async function sendPush(targets, {title, tag, link}) {
+  // Firebase has no local FCM emulator. Keep local runs from sending real notifications.
+  if (process.env.FUNCTIONS_EMULATOR === 'true') return {sent: 0, failed: targets.length};
   let sent = 0, failed = 0;
   for (let i = 0; i < targets.length; i += 500) {
     const chunk = targets.slice(i, i + 500);

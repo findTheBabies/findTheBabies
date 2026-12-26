@@ -37,6 +37,34 @@ test('catches the mistakes that would reach nobody or mislead people', () => {
   assert.match(check({contactPhone: 'none'}).contactPhone, /phone/);
 });
 
+test('month boundaries reject nonexistent dates with or without a time', () => {
+  for (const [year, february] of [[2023, 28], [2024, 29]]) {
+    const monthLengths = [31, february, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+    for (const [index, lastDay] of monthLengths.entries()) {
+      const month = String(index + 1).padStart(2, '0');
+      for (const lastSeenTime of ['', '21:15']) {
+        const valid = `${year}-${month}-${lastDay}`;
+        const invalid = `${year}-${month}-${lastDay + 1}`;
+        assert.deepEqual(check({lastSeenDate: valid, lastSeenTime}), {}, valid);
+        assert.deepEqual(check({lastSeenDate: invalid, lastSeenTime}), {lastSeenDate: 'Enter a valid date.'}, invalid);
+      }
+    }
+  }
+  assert.deepEqual(check({lastSeenDate: 'December 3'}), {lastSeenDate: 'Enter a valid date.'});
+});
+
+test('time boundaries and unknown time zones produce field errors', () => {
+  for (const hour of ['00', '01', '22', '23', '24', '25']) {
+    for (const minute of ['00', '01', '58', '59', '60', '61']) {
+      const lastSeenTime = `${hour}:${minute}`;
+      const expected = Number(hour) < 24 && Number(minute) < 60 ? {} : {lastSeenTime: 'Enter a valid time.'};
+      assert.deepEqual(check({lastSeenTime}), expected, lastSeenTime);
+    }
+  }
+  assert.deepEqual(check({lastSeenTime: 'evening'}), {lastSeenTime: 'Enter a valid time.'});
+  assert.deepEqual(check({timeZone: 'Unknown/Local'}), {timeZone: 'Choose the time zone for this time.'});
+});
+
 test('saving and reopening an alert for editing keeps every detail', () => {
   const stored = (form) => { const fields = alertFields(form); return {...fields, lastSeenAt: {toDate: () => fields.lastSeenAt}}; };
   const saved = stored(good);
